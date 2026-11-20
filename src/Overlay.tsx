@@ -1016,7 +1016,6 @@ export function Overlay() {
     phase === 'recording' && levels.length > 0
       ? Math.min(3, Math.max(0, Math.floor(Math.max(...levels.slice(-4)) / 25)))
       : 0
-  const speaking = voiceLevel > 0
 
   const toggleMic = () => {
     // Во время расшифровки микрофон неактивен: предыдущая запись ещё
@@ -1704,11 +1703,12 @@ export function Overlay() {
         </div>
         {/* ON AIR — сплошная --rec всю запись (.rec): человек обязан видеть
             без чтения, что его пишут, в том числе в паузе между фразами.
-            Пока слышен голос (.live), бейдж ярче; вне записи он нейтральный.
+            Вне записи он нейтральный; речь бейдж не различает — её показывают
+            пульсация микрофона и дорожка уровня.
             Кнопка микрофона красным больше не красится — цвет несёт только
             этот бейдж. */}
         <span
-          className={`onair${phase === 'recording' ? ' rec' : ''}${speaking ? ' live' : ''}`}
+          className={`onair${phase === 'recording' ? ' rec' : ''}`}
           data-tauri-drag-region
         >
           ON AIR
