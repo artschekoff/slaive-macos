@@ -34,6 +34,40 @@ test('every colour token is redefined in both dark blocks', () => {
   }
 })
 
+// §9 называет этот инвариант дважды, а проверки у него не было: тест выше
+// требует, чтобы токен в тёмном блоке ПРИСУТСТВОВАЛ, но не чтобы значения
+// совпадали. Односторонняя правка — самая вероятная ошибка в этом файле, и
+// самая трудная для опознания: «тёмная» руками при светлой системе
+// выглядит чуть иначе, чем тёмная система, а оба блока по отдельности
+// выглядят правильными. Сравниваются и значения, и набор свойств целиком,
+// поэтому color-scheme: dark тоже обязан стоять в обоих.
+// ponytail: порядок объявлений не сравнивается (списки сортируются) —
+// инвариант §9 про значения, а не про строки; усложнять, если блоки начнут
+// расходиться порядком настолько, что их станет трудно читать рядом.
+function themeDecls(blk: string): string[] {
+  const body = blk.slice(blk.indexOf('{', blk.indexOf(':root')) + 1)
+  return [...body.matchAll(/([-\w]+)\s*:\s*([^;]+);/g)]
+    .map((m) => `${m[1]}: ${m[2].replace(/\s+/g, ' ').trim()}`)
+    .sort()
+}
+
+test('both dark blocks declare the same values, not merely the same token names', () => {
+  const media = themeDecls(block(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{[\s\S]*?\n\}/))
+  const manual = themeDecls(block(/:root\[data-theme="dark"\]\s*\{[^}]*\}/))
+  assert.ok(media.length >= TOKENS.length, `разбор тёмного блока сломан: ${media.length}`)
+  assert.deepEqual(media, manual)
+})
+
+test('the engine-drawn furniture gets a theme too: color-scheme in every block', () => {
+  assert.match(block(/:root\s*\{[^}]*\}/), /color-scheme:\s*light/)
+  for (const re of [
+    /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{[\s\S]*?\n\}/,
+    /:root\[data-theme="dark"\]\s*\{[^}]*\}/,
+  ]) {
+    assert.match(block(re), /color-scheme:\s*dark/, String(re))
+  }
+})
+
 test('the dark media block does not fight a manual light choice', () => {
   const media = block(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{[\s\S]*?\n\}/)
   assert.match(media, /:root:not\(\[data-theme="light"\]\)/)
@@ -128,10 +162,17 @@ test('a success or warning is never coloured', () => {
   }
 })
 
-test('the irreversible-action confirmation is the red text; the buttons are ordinary', () => {
-  const rule = css.match(/\.modal-text-danger\s*\{[^}]*\}/)
-  assert.ok(rule, 'нет правила .modal-text-danger')
-  assert.match(rule![0], /color:\s*var\(--danger\)/)
+// §8: красным становится подтверждение в модальном окне — текст и подпись
+// кнопки, которую нажимают. Заливка кнопки при этом серая: §10 не красит
+// кнопку. Кнопка «Clear» в самой истории (.mw-history-clear) остаётся
+// нейтральной целиком — там отказаться уже негде, модалка впереди.
+test('the irreversible-action confirmation is red in text only; the fill stays grey', () => {
+  for (const sel of ['.modal-text-danger', '.modal-actions button.modal-confirm-danger']) {
+    const rule = css.match(new RegExp(`${sel.replace(/[.[\]]/g, '\\$&')}\\s*\\{[^}]*\\}`))
+    assert.ok(rule, `нет правила ${sel}`)
+    assert.match(rule![0], /color:\s*var\(--danger\)/, sel)
+    assert.doesNotMatch(rule![0], /background/, sel)
+  }
   const clear = css.match(/button\.mw-history-clear\s*\{[^}]*\}/)![0]
   assert.doesNotMatch(clear, /--danger|--rec/)
 })

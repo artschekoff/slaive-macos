@@ -1277,8 +1277,8 @@ export function Settings() {
       <p className="hint">
         It stops at 50% on purpose. Below that, text stops reading against a busy wallpaper and the
         level track in the panel stops telling a denied microphone apart from a quiet room — which
-        is the one thing that track is there for. At 100% the panel still shows a little of what's
-        behind it: its case is translucent by design, and that isn't this setting's doing.
+        is the one thing that track is there for. At 100% nothing shows through at all: the panel's
+        case is opaque by design, so this setting is the only thing that makes it see-through.
       </p>
     </>
   )
