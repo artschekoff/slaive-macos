@@ -1818,6 +1818,7 @@ export function MainWindow() {
               manually, or turn on Accessibility access below to make Paste work directly.
             </p>
             <div className="modal-actions">
+              <button onClick={() => setShowAccessModal(false)}>Close</button>
               <button
                 className="primary"
                 onClick={() => {
@@ -1827,7 +1828,6 @@ export function MainWindow() {
               >
                 Open Settings
               </button>
-              <button onClick={() => setShowAccessModal(false)}>Close</button>
             </div>
           </div>
         </div>

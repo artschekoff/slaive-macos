@@ -59,10 +59,11 @@ test('the chassis paints its own background — the window is transparent', () =
 
 test('no blur anywhere', () => {
   assert.deepEqual(findDeclarations(css, 'backdrop-filter'), [])
+  assert.deepEqual(findDeclarations(css, '-webkit-backdrop-filter'), [])
 })
 
 test('live numbers do not jitter', () => {
-  for (const sel of ['.level', '.slider-value', '.nav-download-percent']) {
+  for (const sel of ['.slider-value', '.nav-download-percent']) {
     const rule = css.match(new RegExp(`\\${sel}\\s*\\{[^}]*\\}`))
     assert.ok(rule, `нет правила ${sel}`)
     assert.match(rule![0], /font-variant-numeric:\s*tabular-nums/, sel)

@@ -56,7 +56,6 @@ import {
 import { parseLanguageList } from './action-tree'
 import { applySmartReplaces, type SmartReplace } from './smart-replace'
 import { formatJournalEntry } from './journal'
-import micIcon from './assets/mic.png'
 
 type Phase = 'idle' | 'recording' | 'transcribing' | 'ready' | 'error'
 
@@ -1686,19 +1685,32 @@ export function Overlay() {
           {/* Иконка «дышит» масштабом по громкости — та же шкала 0..3, что
               раньше раскрывала рот роботу. transition на .mic-icon сглаживает
               шаги между замерами. */}
-          <img
+          <svg
             className="mic-icon"
-            src={micIcon}
-            alt=""
-            draggable={false}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.7}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            focusable="false"
             style={{ transform: `scale(${1 + voiceLevel * 0.06})` }}
-          />
+          >
+            <rect x="9" y="3" width="6" height="11" rx="3" />
+            <path d="M5.5 11a6.5 6.5 0 0 0 13 0" />
+            <path d="M12 17.5V21" />
+          </svg>
         </div>
-        {/* ON AIR — горит красным только пока в записи слышен голос; в
-            тишине и вне записи бейдж гаснет до нейтрального. Это индикатор
-            «меня сейчас слышно», а не «идёт запись» — про запись говорят
-            красная кнопка и статус. */}
-        <span className={`onair${speaking ? ' live' : ''}`} data-tauri-drag-region>
+        {/* ON AIR — сплошная --rec всю запись (.rec): человек обязан видеть
+            без чтения, что его пишут, в том числе в паузе между фразами.
+            Пока слышен голос (.live), бейдж ярче; вне записи он нейтральный.
+            Кнопка микрофона красным больше не красится — цвет несёт только
+            этот бейдж. */}
+        <span
+          className={`onair${phase === 'recording' ? ' rec' : ''}${speaking ? ' live' : ''}`}
+          data-tauri-drag-region
+        >
           ON AIR
         </span>
         {/* Строка статуса — тоже мёртвый текст: пусть тянет окно (см. корень). */}
@@ -2004,6 +2016,7 @@ export function Overlay() {
           <div className="modal" role="dialog" aria-modal="true" aria-label="Permission required">
             <p className="modal-text">{error}</p>
             <div className="modal-actions">
+              <button onClick={() => setPermissionPane(null)}>Close</button>
               <button
                 className="primary"
                 onClick={() => {
@@ -2013,7 +2026,6 @@ export function Overlay() {
               >
                 Open Settings
               </button>
-              <button onClick={() => setPermissionPane(null)}>Close</button>
             </div>
           </div>
         </div>
@@ -2033,6 +2045,7 @@ export function Overlay() {
               manually, or turn on Accessibility access below to make Paste work directly.
             </p>
             <div className="modal-actions">
+              <button onClick={() => setShowAccessModal(false)}>Close</button>
               <button
                 className="primary"
                 onClick={() => {
@@ -2042,7 +2055,6 @@ export function Overlay() {
               >
                 Open Settings
               </button>
-              <button onClick={() => setShowAccessModal(false)}>Close</button>
             </div>
           </div>
         </div>

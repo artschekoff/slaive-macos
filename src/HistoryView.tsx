@@ -351,10 +351,10 @@ export function HistoryView({
               on this Mac and there is no way to get them back.
             </p>
             <div className="modal-actions">
+              <button onClick={() => setConfirmingClear(false)}>Cancel</button>
               <button className="primary" onClick={onClearConfirmed}>
                 Delete everything
               </button>
-              <button onClick={() => setConfirmingClear(false)}>Cancel</button>
             </div>
           </div>
         </div>
