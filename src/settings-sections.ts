@@ -34,6 +34,7 @@ export type SettingKey =
   | 'dictorRole'
   | 'appRoles'
   | 'journalPath'
+  | 'theme'
   | 'windowOpacity'
 
 export type SectionId =
@@ -143,7 +144,7 @@ export const SECTIONS: readonly Section[] = [
     id: 'appearance',
     title: 'Appearance',
     summary: 'How the windows look on screen.',
-    settings: ['windowOpacity'],
+    settings: ['theme', 'windowOpacity'],
   },
   {
     // Лицензия хранится не в settings.json (license.json + Paddle), поэтому

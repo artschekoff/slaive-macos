@@ -25,7 +25,11 @@ test('состав разделов — семь, в порядке брифа',
 // где её не станут искать; отсюда шестой.
 test('прозрачность окон живёт в Appearance, а не втиснута в соседей', () => {
   assert.equal(sectionOf('windowOpacity'), 'appearance')
-  assert.deepEqual(SECTIONS.find((s) => s.id === 'appearance')!.settings, ['windowOpacity'])
+  assert.deepEqual(SECTIONS.find((s) => s.id === 'appearance')!.settings, ['theme', 'windowOpacity'])
+})
+
+test('theme lives in Appearance', () => {
+  assert.equal(sectionOf('theme'), 'appearance')
 })
 
 // Appearance и License стоят в хвосте и не подвинули стартовый раздел: окно
@@ -139,6 +143,7 @@ test('каждая хранимая настройка доступна хотя
     inputDevice: null,
     muteSystemAudio: true,
     highPassFilter: true,
+    theme: 'system',
     windowOpacity: 0.9,
     dictionary: '',
     dictorRoles: [],

@@ -44,6 +44,7 @@ import {
   type ActionShortcutKey,
 } from './action-tree'
 import { formatBytes } from './format'
+import { applyTheme, THEME_PREFERENCES, type ThemePreference } from './theme'
 import { reduceDownload, progressLabel, summarize, type Download } from './download-progress'
 
 // Границы ползунков. Второй источник правды рядом с Rust (audio.rs:
@@ -1206,8 +1207,36 @@ export function Settings() {
     </>
   )
 
+  const THEME_LABELS: Record<ThemePreference, string> = {
+    system: 'System',
+    light: 'Light',
+    dark: 'Dark',
+  }
+
   const appearanceSection = (
     <>
+      <label>
+        Theme
+        <div className="row-with-button">
+          <select
+            value={s.theme}
+            onChange={(e) => {
+              const theme = e.target.value as ThemePreference
+              patch({ theme })
+              // Красим окно сразу, до Save: как и с прозрачностью, тему
+              // судят глазом. Остальные окна подхватят выбор при следующем
+              // открытии, когда main.tsx прочтёт сохранённые настройки.
+              applyTheme(document.documentElement, theme)
+            }}
+          >
+            {THEME_PREFERENCES.map((t) => (
+              <option key={t} value={t}>
+                {THEME_LABELS[t]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </label>
       <label>
         Window opacity
         <div className="slider-row">

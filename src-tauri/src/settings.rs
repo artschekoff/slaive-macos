@@ -109,6 +109,11 @@ pub struct Settings {
     pub model_path: Option<PathBuf>,
     /// "auto" | "ru" | "en"
     pub language: String,
+    /// "system" | "light" | "dark". «system» — не хранимое состояние, а
+    /// отсутствие выбора: окна идут за оформлением macOS. Поле добавлено
+    /// позже остальных, и `default` на структуре отдаёт «system» старым
+    /// файлам настроек без миграции.
+    pub theme: String,
     /// Абсолютный путь к файлу модели VAD (Silero), если пользователь её
     /// скачал. `None` — VAD выключен, расшифровка идёт по всей записи целиком,
     /// как и раньше; это не ошибка и не деградация, а сознательный дефолт.
@@ -546,6 +551,7 @@ impl Default for Settings {
             capture_hotkey: default_capture_hotkey(),
             model_path: None,
             language: "auto".to_string(),
+            theme: "system".to_string(),
             vad_model_path: None,
             // Enter — уже существовавшее поведение до того, как оно стало
             // настраиваемым; голая клавиша допустима именно потому, что это
@@ -937,6 +943,7 @@ mod tests {
             capture_hotkey: "Ctrl+Super+Space".into(),
             model_path: Some(std::path::PathBuf::from("/tmp/ggml-small.bin")),
             language: "ru".into(),
+            theme: "dark".into(),
             vad_model_path: Some(std::path::PathBuf::from("/tmp/ggml-silero-v5.1.2.bin")),
             paste_shortcut: "Shift+Enter".into(),
             copy_shortcut: "Ctrl+Alt+KeyC".into(),
@@ -1352,5 +1359,12 @@ mod tests {
         let s = load(&dir);
         assert_eq!(s.capture_hotkey, "Ctrl+Super+Space");
         assert_eq!(s.hotkey, "Alt+Space");
+    }
+
+    #[test]
+    fn settings_without_theme_field_read_as_system() {
+        let json = r#"{"hotkey":"Super+KeyT"}"#;
+        let s: Settings = serde_json::from_str(json).unwrap();
+        assert_eq!(s.theme, "system");
     }
 }
