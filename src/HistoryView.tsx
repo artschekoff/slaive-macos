@@ -8,6 +8,7 @@ import {
 import { formatDuration, formatEntryDate, previewText } from './history'
 import { clampSelectionIndex } from './menu-state'
 import { moveGridDown, moveGridLeft, moveGridRight, moveGridUp } from './history-grid-nav'
+import { Err } from './StateText'
 
 /** История расшифровок — сетка плиток внутри главного окна, на месте дерева
  *  действий (см. MainWindow.tsx). Отдельный файл, а не ещё двести строк в
@@ -230,7 +231,7 @@ export function HistoryView({
     <div className="mw-history">
       {error && (
         <div className="mw-error">
-          <span>{error}</span>
+          <Err>{error}</Err>
           <div className="mw-error-actions">
             <button onClick={() => setError(null)}>Dismiss</button>
           </div>
@@ -341,7 +342,8 @@ export function HistoryView({
 
       {/* Очистка спрашивает подтверждение: она безвозвратна и, в отличие от
           модели, заново не скачивается. Красным (§8 гайда) становится текст
-          подтверждения, а не кнопки: здесь отказаться ещё можно. Тот же модальный слой, что у «нет
+          подтверждения, а не кнопки: здесь отказаться ещё можно. Сплошной кнопки в
+          окне нет совсем: необратимое не оформляется как главное действие. Тот же модальный слой, что у «нет
           права на вставку» (.modal-* в styles.css) — материал общий, свой
           здесь только текст. */}
       {confirmingClear && (
@@ -353,7 +355,7 @@ export function HistoryView({
             </p>
             <div className="modal-actions">
               <button onClick={() => setConfirmingClear(false)}>Cancel</button>
-              <button className="primary" onClick={onClearConfirmed}>
+              <button onClick={onClearConfirmed}>
                 Delete everything
               </button>
             </div>

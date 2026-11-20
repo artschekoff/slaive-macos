@@ -84,6 +84,7 @@ import {
   type ActionShortcuts,
 } from './action-shortcuts'
 import { formatShortcutBadge, matchesShortcut } from './shortcut'
+import { Err } from './StateText'
 
 // Дефолт хоткея Paste главного окна — дублирует Settings::default() на
 // бэкенде (src-tauri/src/settings.rs), как и DEFAULT_ACTION_SHORTCUTS рядом:
@@ -1588,7 +1589,7 @@ export function MainWindow() {
         <div className="mw-menu-inner" ref={menuInnerRef}>
         {actionError && (
           <div className="mw-error">
-            <span>{actionError}</span>
+            <Err>{actionError}</Err>
             <div className="mw-error-actions">
               <button onClick={() => openSettingsWindow()}>Open Settings</button>
               <button onClick={() => setActionError(null)}>Dismiss</button>

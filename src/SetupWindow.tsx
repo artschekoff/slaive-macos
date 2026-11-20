@@ -91,7 +91,7 @@ export function SetupWindow() {
             role="img"
             aria-label={c.ok ? 'Done' : c.required ? 'Needs attention' : 'Optional'}
           >
-            {c.ok ? '✓' : c.required ? '!' : '—'}
+            {c.ok ? '✓' : c.required ? '✕' : '—'}
           </span>
           <div className="setup-text">
             <div className="setup-title">{c.title}</div>

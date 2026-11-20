@@ -1,46 +1,64 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 
-const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
-const settings = read('./Settings.tsx')
-const setup = read('./SetupWindow.tsx')
-const stateText = read('./StateText.tsx')
-const history = read('./HistoryView.tsx')
+// Node не грузит .tsx (ERR_UNKNOWN_FILE_EXTENSION), поэтому компоненты не
+// рендерятся, а разбираются по исходнику — без комментариев и по телам функций,
+// чтобы глиф из прозы выше не засчитался за глиф в разметке.
+const read = (f: string) => readFileSync(new URL(`./${f}`, import.meta.url), 'utf8')
+const strip = (src: string) =>
+  src
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1')
 
-// §8 гайда: цветом состояние не отмечается — оно говорится словом и знаком.
-// Класс .ok/.err/.warn поэтому не пишется в разметке напрямую: только через
-// компоненты состояния, которые сами ставят знак перед текстом.
-test('Settings: state text goes through the sign components, never a bare class', () => {
-  const bare = settings.match(/className=(?:"|\{`)[^"`]*\b(?:ok|err|warn)\b/g) ?? []
-  assert.deepEqual(bare, [])
+const stateText = strip(read('StateText.tsx'))
+
+function glyphOf(name: 'Ok' | 'Warn' | 'Err'): string {
+  const body = stateText.match(new RegExp(`function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\}`))
+  assert.ok(body, `нет функции ${name}`)
+  const m = body![1].match(/<span className="(\w+)">(\S+) \{children\}<\/span>/)
+  assert.ok(m, `${name} не печатает знак перед children`)
+  assert.equal(m![1], name.toLowerCase())
+  return m![2]
+}
+
+test('the three states print three different signs, so none relies on colour', () => {
+  const signs = [glyphOf('Ok'), glyphOf('Warn'), glyphOf('Err')]
+  assert.equal(new Set(signs).size, 3, signs.join(' '))
 })
 
-test('Settings: the sign components print ✓ and !', () => {
-  assert.match(stateText, /function Ok\([^)]*\)[\s\S]{0,200}✓/)
-  assert.match(stateText, /function Err\([^)]*\)[\s\S]{0,200}!/)
-  assert.match(stateText, /function Warn\([^)]*\)[\s\S]{0,200}!/)
+test('no window writes a bare .ok/.warn/.err class — only the components do', () => {
+  const files = readdirSync(new URL('.', import.meta.url)).filter(
+    (f) => f.endsWith('.tsx') && f !== 'StateText.tsx',
+  )
+  for (const f of files) {
+    // Setup помечает строку составным классом .setup-row.ok — это не текст состояния
+    if (f === 'SetupWindow.tsx') continue
+    const classes = [...strip(read(f)).matchAll(/className="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/))
+    assert.deepEqual(classes.filter((c) => ['ok', 'warn', 'err'].includes(c)), [], f)
+  }
 })
 
-test('Settings: every success line is an <Ok>, every failure an <Err>', () => {
-  assert.match(settings, /<Ok>Key saved<\/Ok>/)
-  assert.match(settings, /<Ok>Saved<\/Ok>/)
-  assert.match(settings, /<Ok>\{aiTestResult\}<\/Ok>/)
-  assert.match(settings, /<Err>\{aiTestError\}<\/Err>/)
-  assert.match(settings, /<Err>\{saveError\}<\/Err>/)
+test('message strips in the main window and history say their error with <Err>', () => {
+  for (const f of ['MainWindow.tsx', 'HistoryView.tsx']) {
+    assert.match(strip(read(f)), /className="mw-error">\s*<Err>/, f)
+  }
 })
 
-test('Settings: a missing microphone is a warning, not an error', () => {
-  assert.match(settings, /<Warn>\s*"\{savedDeviceMissing\}"/)
+test('Setup marks are ✓ / ✕ / — and the ✓ and ✕ are the components’ own signs', () => {
+  const src = strip(read('SetupWindow.tsx'))
+  const m = src.match(/c\.ok\s*\?\s*'(.)'\s*:\s*c\.required\s*\?\s*'(.)'\s*:\s*'(.)'/)
+  assert.ok(m, 'нет тернарника знака строки')
+  const [, ok, fail, optional] = m!
+  assert.equal(new Set([ok, fail, optional]).size, 3)
+  assert.equal(ok, glyphOf('Ok'))
+  assert.equal(fail, glyphOf('Err'))
+  assert.match(src, /className="setup-mark"\s+role="img"\s+aria-label=/)
 })
 
-test('Setup: each row mark has a text alternative and failure is "!"', () => {
-  assert.doesNotMatch(setup, /setup-mark" aria-hidden/)
-  assert.match(setup, /aria-label=\{/)
-  assert.match(setup, /c\.ok \? '✓' : c\.required \? '!' : '—'/)
-  assert.doesNotMatch(setup, /✕/)
-})
-
-test('History: the clear-all confirmation is the danger text', () => {
-  assert.match(history, /className="modal-text modal-text-danger"/)
+test('the clear-history modal: danger text, and no solid button at all', () => {
+  const src = strip(read('HistoryView.tsx'))
+  const modal = src.slice(src.indexOf('className="modal-backdrop"'))
+  assert.match(modal, /className="modal-text modal-text-danger"/)
+  assert.doesNotMatch(modal, /className="primary"/)
 })

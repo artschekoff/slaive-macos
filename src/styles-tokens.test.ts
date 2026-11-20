@@ -61,10 +61,33 @@ test('live numbers do not jitter', () => {
   }
 })
 
-test('only two colour tokens are ever used', () => {
-  const used = [...css.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1])
-  const colourish = used.filter((v) => /^--(rec|danger|green|yellow|warn|success|blue|accent)/.test(v))
-  assert.deepEqual([...new Set(colourish)].sort(), ['--danger', '--rec'])
+// Цветным считается токен по значению, а не по имени: будущий --success или
+// --brand с любым названием всё равно попадёт сюда. Серая шкала слегка
+// подкрашена (--ink-2 — холодный серый), поэтому порог насыщенности высокий.
+function saturation(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  return max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1))
+}
+
+test('only two colour tokens exist, by value, in every theme block', () => {
+  const blocks = css.match(/(?::root[^{]*|@media[^{]*\{\s*:root[^{]*)\{[^}]*\}/g)!
+  const coloured = new Set<string>()
+  for (const blk of blocks) {
+    for (const m of blk.matchAll(/(--[a-z0-9-]+)\s*:\s*(#[0-9a-f]{6})\b/gi)) {
+      if (saturation(m[2]) > 0.3) coloured.add(m[1])
+    }
+  }
+  assert.deepEqual([...coloured].sort(), ['--danger', '--rec'])
+})
+
+test('every token the rules use is declared in :root', () => {
+  const light = block(/:root\s*\{[^}]*\}/)
+  const declared = new Set([...light.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
+  const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]))
+  assert.deepEqual([...used].filter((v) => !declared.has(v)), [])
 })
 
 test('no green and no yellow survive in the token blocks', () => {
