@@ -1263,10 +1263,10 @@ button.primary {
   height: 100vh;
   /* Компактнее, чем 16/12 у панели: хром окна ужат по просьбе пользователя,
      сэкономленное достаётся полю текста (flex:1 у .mw-editor-row). */
-  padding: 12px;
+  padding: var(--gap-4);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--gap-2);
   /* Для .modal-backdrop (position: absolute; inset: 0) — тот же
      приём, что у .overlay: модальный слой накрывает окно, а не вьюпорт. */
   position: relative;
@@ -1301,7 +1301,7 @@ button.primary {
 .mw-source-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--gap-4);
   flex-shrink: 0;
 }
 
@@ -1323,36 +1323,38 @@ button.primary {
   margin-left: auto;
   display: inline-flex;
   flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 7px;
+  background: var(--fill);
+  border-radius: var(--r-pill);
   overflow: hidden;
 }
 .mw-format + .mw-copy {
   margin-left: 0;
 }
 
-/* Сегменты: плоские, без собственной заливки (её даёт выбранный), разделены
-   тонкой линией. Палитра тёмного корпуса (как .chassis button), но намеренно
-   легче кнопок действия — это переключатель режима, а не действие над текстом. */
+/* Сегменты: плоские, без собственной заливки (общую даёт контейнер --fill),
+   разделены волосяной линией. Переключатель режима намеренно легче кнопок
+   действия — это не действие над текстом. Выбранный сегмент — --fill-selected
+   и --ink, а не сплошная --solid: сплошная заливка в блоке ровно одна, и это
+   Paste (§1 гайда); выбор здесь, как в списке, показывает ступень заливки. */
 .main-window button.mw-format-btn {
-  padding: 3px 9px;
+  padding: var(--gap-1) var(--gap-3);
   font-size: 11px;
   border: none;
   border-radius: 0;
   background: transparent;
-  color: rgba(242, 242, 247, 0.55);
+  color: var(--ink-2);
   box-shadow: none;
 }
 .main-window button.mw-format-btn + .mw-format-btn {
-  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 1px solid var(--line);
 }
 .main-window button.mw-format-btn:hover:not(.selected) {
-  background: rgba(255, 255, 255, 0.12);
-  color: #f2f2f7;
+  background: var(--fill-hover);
+  color: var(--ink);
 }
 .main-window button.mw-format-btn.selected {
-  background: #0a84ff;
-  color: #fff;
+  background: var(--fill-selected);
+  color: var(--ink);
 }
 
 /* Селектор автоперевода главного окна. Стоит слева, сразу за именем
@@ -1361,38 +1363,57 @@ button.primary {
 .mw-lang {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-2);
   flex-shrink: 0;
   min-width: 0;
 }
+/* Ярлык «To» — чип (§5 гайда): пилюля на --fill, 11px, --ink-2. */
 .mw-lang-chip {
-  padding: 2px 7px;
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 600;
+  padding: var(--gap-1) var(--gap-3);
+  border-radius: var(--r-pill);
+  font-size: 11px;
   letter-spacing: 0.04em;
-  background: rgba(255, 255, 255, 0.1);
-  color: #9a9aa0;
+  background: var(--fill);
+  color: var(--ink-2);
   white-space: nowrap;
 }
+/* Селектор — пилюля-кнопка со своей стрелкой ▾ цветом --ink-3 (§5 гайда),
+   тот же приём и те же числа, что у .overlay .lang-force: стрелка — два
+   градиента-половинки, чтобы её цвет шёл переменной и менялся с темой.
+   Выключенный (идёт автоперевод) гаснет цветом текста, а не opacity:
+   полупрозрачная заливка поверх фона запрещена (§1 гайда). */
 .main-window select.mw-lang-select {
   flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.08);
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--fill);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink-3) 50%),
+    linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+  background-position: calc(100% - 13px) 50%, calc(100% - 8px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
   border: none;
-  border-radius: 5px;
-  padding: 3px 6px;
-  color: #f2f2f7;
+  border-radius: var(--r-pill);
+  padding: var(--gap-1) 22px var(--gap-1) var(--gap-3);
+  color: var(--ink);
   font-size: 11px;
   font-family: inherit;
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease);
+}
+.main-window select.mw-lang-select:not(:disabled):hover {
+  background-color: var(--fill-hover);
 }
 .main-window select.mw-lang-select:disabled {
-  opacity: 0.45;
+  color: var(--ink-3);
+  cursor: default;
 }
 
 /* Полоса возврата над сеткой действий. Оформлена намеренно НЕ как кнопка
-   действия: у тех заливка (.chassis button), здесь её нет — приглушённый
-   текст со стрелкой, который читается как «шаг назад», а не как «сделать
-   что-то».
+   действия: у тех заливка (.chassis button), здесь её нет — тихая кнопка
+   (§5 гайда): прозрачная, --ink-2, заливка появляется по наведению. Читается
+   как «шаг назад», а не как «сделать что-то».
    Иначе возврат стоял бы в одном ряду по весу с Translate/Fix и глаз
    продолжал бы принимать его за ещё один вариант выбора. */
 .mw-trail {
@@ -1406,23 +1427,23 @@ button.primary {
   border: none;
   box-shadow: none;
   text-shadow: none;
-  padding: 2px 4px;
-  margin-left: -4px; /* оптически выравнивает стрелку по левому краю сетки под ней */
+  padding: var(--gap-1) var(--gap-2);
+  margin-left: calc(-1 * var(--gap-2)); /* оптически выравнивает стрелку по левому краю сетки под ней: отступ на размер padding */
   font-size: 12px;
-  color: #9a9aa0;
-  border-radius: 4px;
+  color: var(--ink-2);
+  border-radius: var(--r-pill);
 }
 
 .main-window button.mw-back:hover:not(:disabled) {
-  color: #f2f2f7;
-  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  background: var(--fill);
 }
 
-/* Нажатие — только смена цвета: «садиться на пиксель вниз», как объёмные
-   кнопки, вторичному элементу незачем. */
+/* Нажатие — только смена заливки: кнопка не «садится», как и все остальные
+   (§5 гайда). */
 .main-window button.mw-back:active {
-  background: rgba(0, 0, 0, 0.25);
-  color: #f2f2f7;
+  background: var(--fill-active);
+  color: var(--ink);
   transform: none;
 }
 
@@ -1432,18 +1453,18 @@ button.primary {
    кнопки фона нет ни в одном состоянии. */
 .main-window button.mw-back:disabled {
   background: none;
-  color: #6a6a70;
+  color: var(--ink-3);
   cursor: default;
 }
 
 /* Вход в историю — правый край той же полосы. Тот же приглушённый материал,
    что у возврата (класс .mw-back на нём стоит вторым), поэтому здесь только
    положение. Специфичность ровно как у .main-window button.mw-back выше и
-   правило идёт позже — иначе оптическое margin-left: -4px оттуда перебило бы
+   правило идёт позже — иначе оптический отрицательный margin-left оттуда перебил бы
    прижатие вправо. */
 .main-window button.mw-history-open {
-  margin-left: 8px; /* правый край строки держит .mw-vim-mode (margin-left: auto) */
-  margin-right: -4px;
+  margin-left: var(--gap-2); /* правый край строки держит .mw-vim-mode (margin-left: auto) */
+  margin-right: calc(-1 * var(--gap-2));
 }
 
 /* ===== История расшифровок (HistoryView.tsx) =====
@@ -1455,24 +1476,20 @@ button.primary {
 .mw-history {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--gap-2);
   max-height: 40vh;
   overflow-y: auto;
-  /* 2px со всех сторон: синее кольцо выбранной плитки (box-shadow 2px
-     наружу) не должно резаться краем прокручиваемой области; справа это же
-     отводит полосу прокрутки от плиток. */
-  padding: 2px;
 }
 
 .mw-history-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--gap-2);
 }
 
 .mw-history-count {
   font-size: 12px;
-  color: #9a9aa0;
+  color: var(--ink-2);
 }
 
 /* Очистка всей истории — справа, отдельно от плиток и мельче кнопок
@@ -1481,15 +1498,15 @@ button.primary {
    Безвозвратность объясняет подтверждение, а не оттенок. */
 .main-window button.mw-history-clear {
   margin-left: auto;
-  padding: 5px 10px;
+  padding: var(--gap-1) var(--gap-3);
   font-size: 12px;
 }
 
 .mw-history-empty {
   font-size: 12px;
   line-height: 1.5;
-  color: #8e8e93;
-  padding: 4px 2px;
+  color: var(--ink-2);
+  padding: var(--gap-1) 2px;
 }
 
 /* Сетка плиток — auto-fill, а не фиксированное число колонок, как у
@@ -1499,7 +1516,7 @@ button.primary {
 .history-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 8px;
+  gap: var(--gap-3); /* между карточками — --gap-3 (§5 гайда) */
 }
 
 .history-tile {
@@ -1507,38 +1524,46 @@ button.primary {
 }
 
 /* Сама плитка — обычная кнопка корпуса (.chassis button), здесь
-   переопределяется только то, что делает её плиткой, а не кнопкой в ряду:
-   текст в две строки и по левому краю, дата над ним. Материал, нажатие и
-   бейдж приходят сверху и не повторяются. */
-.history-tile-open {
+   переопределяется то, что делает её карточкой (§5 гайда), а не кнопкой в
+   ряду: --bg-raised, рамка --line, радиус --r-card, padding 11px 12px, текст
+   в две строки и по левому краю, дата над ним. Тени нет: --shadow-card
+   достаётся только активному пункту столбца разделов. Нажатие и бейдж
+   приходят сверху и не повторяются.
+   Скоуп .main-window button — чтобы перебить .chassis button по
+   специфичности: без него радиус и заливка кнопки корпуса (пилюля, --fill)
+   молча перебивали бы карточку. Наведение и нажатие общие — они весят
+   больше этого правила и сами меняют заливку. */
+.main-window button.history-tile-open {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 5px;
+  gap: var(--gap-1);
   width: 100%;
   text-align: left;
-  padding: 9px 11px;
-  border-radius: 8px;
+  padding: 11px 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
 }
 
 .history-tile-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-2);
   /* Место под кнопку удаления в правом верхнем углу плитки. */
   padding-right: 18px;
 }
 
 .history-tile-date {
   font-size: 11px;
-  color: #c7c7cc;
+  color: var(--ink-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Длительность — той же гравировкой, что хоткеи на кнопках действий
-   (.shortcut-badge): вторичное число, вырезанное в поверхности кнопки. */
+/* Длительность — тот же тихий текст --ink-3, что хоткеи на кнопках действий
+   (.shortcut-badge): вторичное число на поверхности карточки. */
 .history-tile-head .shortcut-badge {
   margin-left: auto;
 }
@@ -1559,7 +1584,7 @@ button.primary {
   /* Две строки всегда, даже когда текст в одну: иначе соседние плитки в ряду
      разной высоты. */
   min-height: calc(2 * 1.35em);
-  color: #f2f2f7;
+  color: var(--ink);
   white-space: normal;
   text-shadow: none;
 }
@@ -1575,8 +1600,8 @@ button.primary {
 .main-window button.history-tile-delete,
 .main-window button.mw-recent-forget {
   position: absolute;
-  top: 5px;
-  right: 5px;
+  top: var(--gap-2);
+  right: var(--gap-2);
   width: 18px;
   height: 18px;
   padding: 0;
@@ -1586,53 +1611,35 @@ button.primary {
   font-size: 14px;
   line-height: 1;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--r-pill);
   background: none;
   box-shadow: none;
   text-shadow: none;
-  color: rgba(242, 242, 247, 0.45);
+  color: var(--ink-3);
 }
 
+/* Опасное — --danger, и только текстом (§8 гайда): красной заливки под
+   крестиком больше нет, наведение показывает цветом значка и обычной
+   заливкой --fill-hover. */
 .main-window button.history-tile-delete:hover,
 .main-window button.mw-recent-forget:hover {
-  color: #fff;
-  background: rgba(255, 69, 58, 0.85);
+  color: var(--danger);
+  background: var(--fill-hover);
 }
 
 .main-window button.history-tile-delete:active,
 .main-window button.mw-recent-forget:active {
-  background: rgba(255, 69, 58, 0.6);
+  background: var(--fill-active);
   transform: none;
 }
 
-/* Плотность — единственное, что у кнопок главного окна своё; материал
-   (заливка, hover, нажатие, бейдж) целиком приходит
-   от .chassis button выше и здесь не повторяется ни одной строкой.
-   Пропорции другие потому, что другая задача: в оверлее три кнопки в ряду
-   шириной 440px — там тесно и подпись короткая; здесь две кнопки в ряду
-   шириной 720px, их в кадре меньше, и на кнопку приходится втрое больше
-   места. Кнопка того же размера, что в оверлее, в этой ширине читалась бы
-   полоской. 11/18 против 7/14 и 14px против 13px — тот же прибор, крупнее
-   органы управления; радиус поднят с 7 до 8, чтобы скругление осталось
-   пропорциональным выросшей высоте, а не превратилось в фаску.
-   Скоуп — .main-window .action-grid, а не .main-window button: кнопки
-   строки ошибки (.mw-error-actions) — второстепенные, им укрупняться не
-   надо. */
-.main-window .action-grid button {
-  padding: 11px 18px;
-  font-size: 14px;
-  border-radius: 8px;
-}
-
-/* Бейдж хоткея внутри укрупнённой кнопки — на шаг крупнее и с чуть большим
-   отбоем от подписи, чтобы сохранить ту же разницу с ней, что в оверлее:
-   иначе на 14px подписи 11px бейдж читается как случайный мусор в
-   углу, а не как вторая строка смысла. Сам материал бейджа — общий
-   .shortcut-badge выше. */
-.main-window .action-grid .shortcut-badge {
-  margin-left: 7px;
-  font-size: 12px;
-}
+/* Кнопки главного окна своей плотности больше не имеют: раньше они были
+   крупнее оверлейных (11/18 и 14px против 7/14 и 13px), но гайд задаёт одну
+   кнопку на всё приложение — пилюля, padding 8px 16px, 13px (§5), — и
+   укрупнённый вариант ушёл вместе с радиусом 8px, которого нет в наборе §2.
+   Заливка, hover, нажатие и бейдж целиком приходят от .chassis button и
+   .shortcut-badge выше. Строки меню ниже (button[role='option']) — не
+   кнопки, а строки списка (§5), у них своя геометрия. */
 
 /* ===== Столбец меню, переключаемый стрелками (см. отчёт) =====
    Список действий и подменю языков Translate — role="listbox" на контейнере
@@ -1665,7 +1672,11 @@ button.primary {
    --fill-selected (в светлой теме чуть темнее hover, в тёмной чуть светлее —
    направление зависит от темы, важно, что ступени разные). Разница между ступенями тонкая по замыслу гайда: строки отделяет
    воздух, а не контраст. */
-.action-grid[role='listbox'] button.is-selected:not(:disabled) {
+/* Скоуп .main-window нужен по специфичности: строка списка в покое
+   прозрачная (см. ниже), и её правило весит ровно столько же, сколько это
+   выбранное без префикса, а стоит в файле позже — без префикса оно гасило бы
+   выбор. */
+.main-window .action-grid[role='listbox'] button.is-selected:not(:disabled) {
   background: var(--fill-selected);
   color: var(--ink);
 }
@@ -1674,7 +1685,7 @@ button.primary {
    столько же и стоит в файле раньше, поэтому без этого правила мышь поверх
    выбранного пункта подменяла бы --fill-selected на --fill-hover — другую
    ступень, и выбор на миг «гас» бы. */
-.action-grid[role='listbox'] button.is-selected:not(:disabled):hover {
+.main-window .action-grid[role='listbox'] button.is-selected:not(:disabled):hover {
   background: var(--fill-selected);
 }
 
@@ -1738,15 +1749,15 @@ button.primary {
    плитки гасит там transform целиком, а здесь на нём держится центрирование.
    Селектор с .action-grid, и padding с радиусом повторены, РОВНО по
    специфичности: этот крестик, в отличие от плитки истории, живёт ВНУТРИ
-   .action-grid, а укрупняющее правило столбца (.main-window .action-grid
-   button выше) весит столько же, сколько общее правило крестика, и стоит в
-   файле позже — без этого оно раздуло бы его до кнопки действия. */
+   .action-grid, и правила строк списка (.main-window .action-grid[role=
+   'listbox'] button[role='option'] ниже) не должны его задеть — он не
+   пункт. */
 .main-window .action-grid button.mw-recent-forget {
   top: 50%;
-  right: 7px;
+  right: var(--gap-2);
   transform: translateY(-50%);
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--r-pill);
 }
 
 .main-window .action-grid button.mw-recent-forget:active {
@@ -1758,7 +1769,7 @@ button.primary {
    заголовка над пустотой при пустом списке тогда не бывает по построению, и
    в role="listbox" не появляется пункта, которого нельзя выбрать. */
 .main-window .action-grid button.mw-after-recent {
-  margin-top: 9px;
+  margin-top: var(--gap-3);
 }
 
 .main-window .action-grid button.mw-after-recent::before {
@@ -1766,9 +1777,9 @@ button.primary {
   position: absolute;
   left: 0;
   right: 0;
-  top: -9px;
+  top: calc(-1 * var(--gap-2));
   height: 1px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--line);
 }
 
 /* ===== Меню действий строками с иконками (переделка по скриншоту) =====
@@ -1789,15 +1800,15 @@ button.primary {
 .main-window .action-grid[role='listbox'] {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--gap-1);
   /* Примерно шесть с половиной строк: половина — намёк, что список
      продолжается, иначе обрезанный ровно по строке выглядит законченным.
-     Дальше список прокручивается, а подсвеченный пункт втягивается в кадр
-     стрелками (scrollIntoView в MainWindow.tsx). */
-  max-height: 238px;
+     Строка 42px (плитка 26 + padding 8×2), шесть строк с зазорами по 4px
+     и половина седьмой — 296px. Дальше список прокручивается, а
+     подсвеченный пункт втягивается в кадр стрелками (scrollIntoView в
+     MainWindow.tsx). */
+  max-height: 296px;
   overflow-y: auto;
-  /* Прокрутка не должна обрезать синюю заливку выбранной строки по краям. */
-  padding: 1px;
 }
 
 /* Селектор по role='option', а НЕ по `button`: крестик удаления быстрой
@@ -1808,7 +1819,7 @@ button.primary {
 .main-window .action-grid[role='listbox'] button[role='option'] {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: var(--gap-4);
   width: 100%;
   /* Строка НЕ сжимается. Без этого предел высоты контейнера выше работал не
      так, как задуман: flex-элементы по умолчанию ужимаются под тесный
@@ -1820,25 +1831,56 @@ button.primary {
      блоки вдвое выше соседних. Запрет сжатия чинит обе беды разом: строки
      одного размера, лишние уезжают под прокрутку. */
   flex-shrink: 0;
-  padding: 9px 12px;
-  font-size: 14px;
-  border-radius: 7px;
+  /* Строка списка (§5 гайда): padding 8px 9px, радиус --r-field, 13px. В
+     покое без заливки — строки разделяет воздух, а не фон кнопки
+     (.chassis button красит --fill); наведение и выбор возвращают заливку
+     правилами ниже и выше (.is-selected). */
+  padding: 8px 9px;
+  font-size: 13px;
+  border-radius: var(--r-field);
+  background: transparent;
   /* Строка — не ярлык: содержимое выравнивается по левому краю, как в
      системных меню и в образце. */
   text-align: left;
 }
 
-/* Иконка. Размер задан здесь, а не в самом SVG (там width/height = 1em):
+/* Наведение — --fill-hover, нажатие — --fill-active. Выбранная строка
+   исключена из наведения: её заливку держит .is-selected и не должна
+   меняться под мышью (см. выше). Весят больше правила строки, потому что
+   иначе её transparent перебивал бы общий .chassis button:hover. */
+.main-window .action-grid[role='listbox'] button[role='option']:not(:disabled):not(.is-selected):hover {
+  background: var(--fill-hover);
+}
+.main-window .action-grid[role='listbox'] button[role='option']:not(:disabled):active {
+  background: var(--fill-active);
+}
+
+/* Иконка в плитке 26×26 (§5 гайда): --fill и --r-tile, значок 16px по центру.
+   Размер значка задан здесь, а не в самом SVG (там width/height = 1em):
    одно число на весь список, и оно же держит подписи на общей левой линии —
-   иконка не сжимается под длинной подписью. */
+   плитка не сжимается под длинной подписью. Значок тише подписи --ink-2, у
+   выбранной строки --ink (§7). Раньше это делал opacity, но он на залитом
+   элементе — та же полупрозрачная заливка, что запрещена (§1). */
 .main-window .action-grid[role='listbox'] .mw-item-icon {
   display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  font-size: 18px;
-  /* Иконка тише подписи: в выбранной (синей) строке currentColor белый, в
-     обычной — приглушённый. Через opacity, а не свой цвет, чтобы работало
-     в обоих состояниях одним правилом. */
-  opacity: 0.75;
+  width: 26px;
+  height: 26px;
+  font-size: 16px;
+  background: var(--fill);
+  border-radius: var(--r-tile);
+  color: var(--ink-2);
+}
+
+.main-window .action-grid[role='listbox'] button.is-selected .mw-item-icon {
+  color: var(--ink);
+}
+
+/* Выключенная строка: значок обратно на --ink-3, как и подпись. */
+.main-window .action-grid[role='listbox'] button:disabled .mw-item-icon {
+  color: var(--ink-3);
 }
 
 /* Подпись забирает остаток строки и обрезается многоточием — длинные
@@ -1863,20 +1905,16 @@ button.primary {
   display: flex;
   flex-shrink: 0;
   font-size: 16px;
-  opacity: 0.5;
+  color: var(--ink-3);
 }
 
-/* Быстрый вызов — та же строка с подкрашенной заливкой: от обычного действия
-   его отличают иконка-часы, оттенок и крестик. Линия-разделитель под ним
-   (.mw-after-recent) снова работает — в столбце строк ей есть что отделять,
-   в отличие от потока чипов. */
+/* Быстрый вызов — та же строка: от обычного действия его отличают
+   иконка-часы и крестик, а не оттенок (раньше строка была подкрашена синим,
+   но цвет в приложении не метит тип элемента — §8 гайда). Линия-разделитель
+   под ним (.mw-after-recent) снова работает — в столбце строк ей есть что
+   отделять, в отличие от потока чипов. Здесь только место под крестик. */
 .main-window .action-grid[role='listbox'] button.mw-recent-run {
   padding-right: 34px;
-  background: rgba(10, 132, 255, 0.14);
-}
-
-.main-window .action-grid[role='listbox'] button.mw-recent-run:not(:disabled):hover {
-  background: rgba(10, 132, 255, 0.22);
 }
 
 /* Крестик — поверх строки, поэтому обёртка остаётся якорем позиционирования
@@ -1895,22 +1933,26 @@ button.primary {
 /* Тот же паттерн и та же подсветка — для сетки истории (см. HistoryView.tsx
    и history-grid-nav.ts). ОТДЕЛЬНЫЕ правила, а не общий селектор на оба
    контейнера: плитка — не одна кнопка, а .history-tile с ДВУМЯ (открыть +
-   крестик удаления в углу), и кольцо выбора обязано обвести всю плитку
-   целиком, а не только внутреннюю кнопку открытия — иначе крестик читался
-   бы вне подсветки, хотя визуально он часть той же плитки. Поэтому
-   .is-selected здесь стоит на .history-tile, а не на .history-tile-open, и
-   правило само по себе бьёт по вложенной кнопке. */
-.history-tile.is-selected .history-tile-open {
-  box-shadow: 0 0 0 2px #0a84ff;
+   крестик удаления в углу), и выбор обязан закрасить всю плитку целиком, а
+   не только внутреннюю кнопку открытия — иначе крестик читался бы вне
+   подсветки, хотя визуально он часть той же плитки. Кнопка открытия
+   занимает плитку целиком, поэтому выбор — заливка --fill-selected и
+   --line-strong по краю (синего кольца больше нет, §8 гайда), а
+   .is-selected стоит на .history-tile, а не на .history-tile-open.
+   Специфичность поднята до наведения: оно (.chassis button:hover) весит
+   (0,3,1) и иначе перекрашивало бы выбранную плитку. */
+.main-window .history-tile.is-selected button.history-tile-open {
+  background: var(--fill-selected);
+  border-color: var(--line-strong);
 }
 
 .history-grid[role='listbox'] {
   outline: none;
-  border-radius: 8px;
+  border-radius: var(--r-card);
 }
 .history-grid[role='listbox']:focus-visible {
   /* Внутрь по той же причине, что у .action-grid выше. */
-  box-shadow: inset 0 0 0 2px rgba(109, 188, 255, 0.55);
+  box-shadow: inset 0 0 0 2px var(--line-strong);
 }
 
 /* Верхняя область — неподвижная часть интерфейса (бриф): между уровнями
@@ -1953,45 +1995,47 @@ button.primary {
 .mw-menu-inner {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--gap-2);
 }
 
 /* Строка сообщения над меню — одна геометрия на два смысла: ошибка действия
    (.mw-error) и нейтральное уведомление (.mw-notice, например «текст заменён
-   записью из истории» с кнопкой Undo). Различаются ТОЛЬКО цветом фона и
-   рамки: форма, отступы и раскладка у них общие, и разъезжаться им незачем. */
+   записью из истории» с кнопкой Undo). Различаются ТОЛЬКО чертой слева:
+   форма, отступы и раскладка у них общие, и разъезжаться им незачем. Это
+   карточка (§5 гайда): --bg-raised и рамка --line, а не цветная заливка —
+   цвет поверхность не заливает (§8). Кнопки внутри — обычные --fill, на
+   --bg-raised они читаются; на --fill плашки они бы слились с ней. */
 .mw-error,
 .mw-notice {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 6px;
+  gap: var(--gap-2);
+  padding: var(--gap-3) var(--gap-4);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-field);
   font-size: 12px;
-  color: #f2f2f7;
+  color: var(--ink);
 }
 
+/* Ошибка — тонкая черта --danger слева (§8 гайда: опасное — текстом, точкой
+   или тонкой чертой), заливки красным нет. */
 .mw-error {
-  background: rgba(255, 69, 58, 0.12);
-  border: 1px solid rgba(255, 69, 58, 0.3);
+  border-left: 2px solid var(--danger);
 }
 
-/* Уведомление — не красное: ничего не сломалось, текст заменён ровно так, как
-   и было задумано. Нейтральная светлая плашка на корпусе. */
-.mw-notice {
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-}
+/* Уведомление — без черты: ничего не сломалось, текст заменён ровно так, как
+   и было задумано. */
 
-.mw-error-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.mw-error-actions { display: flex; gap: var(--gap-2); flex-shrink: 0; }
 
 /* Кнопки в строке сообщения — мельче кнопок действий: это не выбор, ради
    которого открыли окно, а «понял»/«верни как было». Тот же материал
    (.chassis button), только плотность своя, как у .model-actions в
    настройках. */
 .mw-error-actions button {
-  padding: 5px 10px;
+  padding: var(--gap-1) var(--gap-3);
   font-size: 12px;
 }
 
@@ -2015,7 +2059,7 @@ button.primary {
   grid-column: 1;
   grid-row: 1;
 }
-/* Снимок уезжающей панели — картинка, а не интерфейс: 200мс он лежит в той
+/* Снимок уезжающей панели — картинка, а не интерфейс: --base он лежит в той
    же ячейке поверх новой панели (а при prefers-reduced-motion: reduce —
    просто стоит на ней без движения), и мышь всё это время попадала по его
    кнопкам, то есть по пунктам уровня, который человек уже покинул.
@@ -2034,30 +2078,33 @@ button.primary {
 .mw-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--gap-2);
 }
 
-/* Поле свободного запроса Ask AI — тот же светлый материал, что у поля
-   транскрипта над ним и у полей настроек (см. --glass-field-* в начале
-   файла). Было тёмной полупрозрачной плашкой со светлым текстом — в одном
-   окне выходило два разных вида полей ввода друг над другом, чего в
-   приложении больше нигде нет. */
+/* Поле свободного запроса Ask AI — тот же материал, что у поля транскрипта
+   над ним (§5 гайда): --fill, радиус --r-field, padding 8px 11px, текст
+   --ink, плейсхолдер --ink-3, без рамки. Фокус — --line-strong внутренней
+   тенью, как у .transcript-field, а не системным кольцом. Выключенное гаснет
+   цветом текста, а не opacity: полупрозрачная заливка запрещена (§1). */
 .mw-prompt-input {
-  background: var(--glass-field-bg);
+  background: var(--fill);
   border: none;
-  border-radius: 6px;
-  padding: 10px 12px;
-  font-size: 14px;
+  border-radius: var(--r-field);
+  padding: 8px 11px;
+  font-size: 13px;
   font-family: inherit;
-  color: var(--glass-field-text);
-  box-shadow: var(--glass-field-shadow);
+  color: var(--ink);
 }
-.mw-prompt-input::placeholder { color: #8e8e93; }
-.mw-prompt-input:disabled { opacity: 0.5; }
+.mw-prompt-input::placeholder { color: var(--ink-3); }
+.mw-prompt-input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.mw-prompt-input:disabled { color: var(--ink-3); }
 
 .mw-pending-label {
   font-size: 12px;
-  color: #a1a1a6;
+  color: var(--ink-2);
 }
 
 /* Панель применения — цель фокуса, пока список снят с экрана (см.
@@ -2070,14 +2117,14 @@ button.primary {
    фокус. */
 .mw-apply-panel {
   outline: none;
-  border-radius: 8px;
+  border-radius: var(--r-field);
 }
 .mw-apply-panel:focus-visible {
-  box-shadow: inset 0 0 0 2px rgba(109, 188, 255, 0.55);
+  box-shadow: inset 0 0 0 2px var(--line-strong);
 }
 
-/* Спиннер ожидания — вращающееся кольцо тем же акцентным синим, что и
-   остальная подсветка (см. .vim-mode-normal/.overlay .level). animation
+/* Спиннер ожидания — вращающееся кольцо нейтральным --ink-2 по дорожке
+   --fill-active: акцентного цвета в приложении нет (§8 гайда). animation
    отдельно от переходов панелей ниже: крутится, пока идёт pending,
    независимо от prefers-reduced-motion — это индикатор состояния "идёт
    работа", а не декоративный переход интерфейса, который бриф просит
@@ -2087,8 +2134,8 @@ button.primary {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.18);
-  border-top-color: #6dbcff;
+  border: 2px solid var(--fill-active);
+  border-top-color: var(--ink-2);
   animation: mw-spin 0.8s linear infinite;
 }
 
@@ -2096,7 +2143,11 @@ button.primary {
   to { transform: rotate(360deg); }
 }
 
-/* ===== Переходы меню (200мс, transform+opacity, см. бриф) =====
+/* ===== Переходы меню (--base, transform+opacity, см. бриф) =====
+   Длительность — var(--base), функция — var(--ease): одно движение на всё
+   приложение (§2 гайда); раньше было 200мс и две своих кривых; 180мс от
+   200мс на глаз не отличить, а свои кривые у переходов меню разъезжались бы
+   с остальным интерфейсом. Тот же transform+opacity, ничего нового.
    Только внутри @media (prefers-reduced-motion: no-preference) — без этого
    медиа-условия объявлений анимации просто нет ни у кого, элементы
    появляются/исчезают мгновенно вместе с обычным монтированием/
@@ -2112,22 +2163,22 @@ button.primary {
    нажатии заменяет предыдущий, а не добавляется к нему. */
 @media (prefers-reduced-motion: no-preference) {
   .mw-enter-forward {
-    animation: mw-slide-in-forward 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: mw-slide-in-forward var(--base) var(--ease) both;
   }
   .mw-enter-back {
-    animation: mw-slide-in-back 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: mw-slide-in-back var(--base) var(--ease) both;
   }
   .mw-exit-forward {
-    animation: mw-slide-out-forward 200ms cubic-bezier(0.4, 0, 1, 1) both;
+    animation: mw-slide-out-forward var(--base) var(--ease) both;
   }
   .mw-exit-back {
-    animation: mw-slide-out-back 200ms cubic-bezier(0.4, 0, 1, 1) both;
+    animation: mw-slide-out-back var(--base) var(--ease) both;
   }
   /* Появление панели Accept/Cancel/Working — своё движение: поднимается
      снизу, а не приезжает сбоку, потому что это не следующий уровень меню,
      а другой режим (бриф). */
   .mw-apply-panel {
-    animation: mw-rise-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: mw-rise-in var(--base) var(--ease) both;
   }
 }
 

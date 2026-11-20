@@ -42,7 +42,6 @@ test('the dark media block does not fight a manual light choice', () => {
 // Ещё не переведённые области. Список сужается задачами 6–8 и в задаче 9
 // исчезает совсем.
 const NOT_YET = [
-  '.main-window', '.mw-', '.history', '.menu', '.recent',
   '.settings', '.setup', '.model', '.nav-', '.check-row', '.role-card',
   '.slider', '.download', '.dictionary', '.ai-host', '.hint', '.err', '.ok',
   '.row-with-button', '.replace-row', '.hotkey-capture', '.disk-usage',
