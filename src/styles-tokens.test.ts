@@ -39,16 +39,8 @@ test('the dark media block does not fight a manual light choice', () => {
   assert.match(media, /:root:not\(\[data-theme="light"\]\)/)
 })
 
-// Ещё не переведённые области. Список сужается задачами 6–8 и в задаче 9
-// исчезает совсем.
-const NOT_YET = [
-  '.settings', '.setup', '.model', '.nav-', '.check-row', '.role-card',
-  '.slider', '.download', '.dictionary', '.ai-host', '.hint', '.err', '.ok',
-  '.row-with-button', '.replace-row', '.hotkey-capture', '.disk-usage',
-]
-
-test('the chassis, the buttons and the panel carry no literal colours', () => {
-  assert.deepEqual(findColorLiterals(css, { ignore: [':root', ...NOT_YET] }), [])
+test('no literal colours outside the token blocks', () => {
+  assert.deepEqual(findColorLiterals(css, { ignore: [':root'] }), [])
 })
 
 test('the chassis paints its own background — the window is transparent', () => {

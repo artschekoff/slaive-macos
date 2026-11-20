@@ -160,8 +160,9 @@ body {
   box-shadow: none;
 }
 
-/* Столбец разделов — чуть темнее панели содержимого, разделён волосяной
-   линией, как сайдбары системных приложений. */
+/* Столбец разделов — на ступень глубже панели содержимого (--bg-sunken),
+   разделён волосяной линией --line, как сайдбары системных приложений (§6
+   гайда). Правило .settings-nav ниже, после блока Setup. */
 /* ===== Окно Setup =====
    Чек-лист готовности: строка = знак + текст + кнопка-починка. Шасси то же,
    что у настроек (.settings), но без левого столбца — разделов здесь нет. */
@@ -169,7 +170,7 @@ body {
    (поздравление из трёх строк) оставлял под собой голый белый фон окна. */
 .setup {
   display: block;
-  padding: 20px 24px;
+  padding: var(--gap-6);
   overflow-y: auto;
   box-sizing: border-box;
   min-height: 100vh;
@@ -177,16 +178,19 @@ body {
 .setup-row {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  gap: var(--gap-4);
+  padding: var(--gap-3) 0;
+  border-bottom: 1px solid var(--line);
 }
 .setup-row:last-of-type { border-bottom: none; }
-.setup-mark { width: 18px; flex-shrink: 0; text-align: center; font-weight: 700; color: #9a9aa0; }
-.setup-row.ok .setup-mark { color: #30d158; }
-.setup-row.fail .setup-mark { color: #ff453a; }
+/* Знак строки — текстом, не цветом (§8 гайда): в покое --ink-3, готово —
+   --ink-2 (успех нейтральный, зелёного нет), ошибка — --danger, единственный
+   цвет здесь, и тоже только текстом знака. */
+.setup-mark { width: 18px; flex-shrink: 0; text-align: center; font-weight: 600; color: var(--ink-3); }
+.setup-row.ok .setup-mark { color: var(--ink-2); }
+.setup-row.fail .setup-mark { color: var(--danger); }
 .setup-text { flex: 1; min-width: 0; }
-.setup-title { font-weight: 600; margin-bottom: 2px; }
+.setup-title { font-weight: 550; margin-bottom: var(--gap-1); }
 .setup-row button { flex-shrink: 0; align-self: center; }
 /* Поздравление в конце онбординга: контент по центру окна, без списка.
    Высота — через min-height .setup выше: height:100% здесь не работал,
@@ -197,47 +201,59 @@ body {
   justify-content: center;
   align-items: center;
   text-align: center;
-  gap: 8px;
+  gap: var(--gap-2);
 }
 .setup-done .hint { max-width: 380px; }
 
 .settings-nav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 14px 10px;
+  gap: var(--gap-1);
+  padding: var(--gap-5) var(--gap-3);
   min-height: 0;
   overflow-y: auto;
-  background: rgba(0, 0, 0, 0.15);
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-sunken);
+  border-right: 1px solid var(--line);
 }
 
-/* Пункт списка — строка, а не кнопка: пять кнопок в столбце выглядели бы
-   панелью управления, а не оглавлением. Специфичности (0,2,0) хватает,
-   чтобы перебить .chassis button (0,1,1). */
+/* Пункт списка — строка (§5 гайда: padding 8px 9px, радиус --r-field), а не
+   кнопка: пять кнопок в столбце выглядели бы панелью управления, а не
+   оглавлением. Специфичности (0,2,0) хватает, чтобы перебить .chassis button
+   (0,1,1) в покое; наведение и нажатие общего правила (0,3,1) она не
+   перебивает — и не должна: --fill-hover и --fill-active у пункта те же. */
 .settings .settings-nav-item {
   background: none;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--r-field);
   box-shadow: none;
   text-shadow: none;
-  padding: 7px 10px;
+  padding: 8px 9px;
   font-size: 13px;
-  color: #c7c7cc;
+  color: var(--ink-2);
   text-align: left;
   cursor: pointer;
 }
 
-.settings .settings-nav-item:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #f2f2f7;
+/* :not(:disabled) нужен по специфичности: без него (0,3,0) проигрывало бы
+   общему .chassis button:not(:disabled):hover (0,3,1) и цвет текста при
+   наведении не менялся бы. */
+.settings .settings-nav-item:not(:disabled):hover {
+  color: var(--ink);
 }
 
-/* Выбранный раздел — заливка тем же синим, что у .primary: в окне ровно один
-   такой элемент за раз, и он же единственный синий в столбце. */
-.settings .settings-nav-item.selected {
-  background: #0a84ff;
-  color: #fff;
+/* Выбранный раздел — ступенью выше столбца: --bg-raised, --ink, вес 550 и
+   --shadow-card. Это единственное место, где карточечная тень уместна (§4
+   гайда): без неё раздел на --bg-sunken почти не читался бы как поднятый.
+   Вес 550 (§3) — второй признак при близких ступенях серого. Наведение и
+   нажатие перечислены в том же правиле: общие .chassis button:hover/:active
+   (0,3,1) иначе подменили бы заливку выбранного пункта на --fill-hover. */
+.settings .settings-nav-item.selected,
+.settings .settings-nav-item.selected:not(:disabled):hover,
+.settings .settings-nav-item.selected:not(:disabled):active {
+  background: var(--bg-raised);
+  color: var(--ink);
+  font-weight: 550;
+  box-shadow: var(--shadow-card);
 }
 
 /* Индикатор загрузки на пункте Models. Пункт остаётся одной строкой, пока
@@ -248,20 +264,22 @@ body {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--gap-2);
 }
 
 /* Процент справа от названия — моноширинный, иначе пункт подрагивал бы на
-   каждом изменении: цифры разной ширины двигают правый край. */
+   каждом изменении: цифры разной ширины двигают правый край. Тише названия
+   цветом (--ink-2), а не прозрачностью: opacity на тексте дал бы разные
+   серые на --bg-sunken и на выбранном --bg-raised. */
 .nav-download-percent {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  opacity: 0.8;
+  color: var(--ink-2);
 }
 
 .nav-download {
   display: block;
-  margin-top: 4px;
+  margin-top: var(--gap-1);
 }
 
 .settings .nav-download progress {
@@ -272,10 +290,10 @@ body {
 
 .nav-download-speed {
   display: block;
-  margin-top: 2px;
+  margin-top: var(--gap-1);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
-  opacity: 0.7;
+  color: var(--ink-3);
 }
 
 .settings-pane {
@@ -287,11 +305,11 @@ body {
 
 .settings-pane-head {
   flex-shrink: 0;
-  padding: 16px 20px 12px 20px;
+  padding: var(--gap-6) var(--gap-6) var(--gap-4);
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  gap: var(--gap-1);
+  border-bottom: 1px solid var(--line);
 }
 
 /* Единственное, что скроллится в окне (см. .settings выше). */
@@ -299,10 +317,10 @@ body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 20px;
+  padding: var(--gap-6);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--gap-5);
 }
 
 /* Save всегда на виду, а не в хвосте прокручиваемого раздела: без него
@@ -311,15 +329,16 @@ body {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  gap: var(--gap-3);
+  padding: var(--gap-4) var(--gap-6);
+  border-top: 1px solid var(--line);
 }
 /* align-self: flex-start от общего button.primary в строке подвала
    схлопнул бы кнопку по высоте. */
 .settings-foot .primary { align-self: auto; }
 
-.settings h1 { font-size: 18px; font-weight: 600; }
+/* Заголовок раздела — 15px/600 (§3 гайда). */
+.settings h1 { font-size: 15px; font-weight: 600; }
 
 /* .field — то же самое, что label, для поля, которое не является элементом
    формы: словарь теперь редактор CodeMirror (contenteditable), а <label>
@@ -330,9 +349,9 @@ body {
 .settings .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--gap-2);
   font-size: 13px;
-  color: #a1a1a6;
+  color: var(--ink-2);
 }
 
 /* Строка подписи словаря: название слева, бейдж режима Vim справа. */
@@ -340,27 +359,62 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--gap-2);
 }
 
-/* Поля ввода — тот же светлый материал, что у поля транскрипта в панели
-   (см. --glass-field-* в начале файла): в приложении один вид полей, а не
-   тёмные в настройках и светлые в оверлее. */
+/* Поля ввода — тот же материал, что у поля транскрипта в панели
+   (.transcript-field): заливка --fill, без рамки, в приложении один вид
+   полей, а не тёмные в настройках и светлые в оверлее (§5 гайда: radius
+   --r-field у однострочных, padding 8px 11px). */
 .settings input,
 .settings select,
 .settings textarea {
-  background: var(--glass-field-bg);
+  background: var(--fill);
   border: none;
-  border-radius: 6px;
-  padding: 8px 10px;
-  color: var(--glass-field-text);
+  border-radius: var(--r-field);
+  padding: 8px 11px;
+  color: var(--ink);
   font-size: 13px;
   font-family: inherit;
-  box-shadow: var(--glass-field-shadow);
+}
+
+/* Фокус — --line-strong внутренней тенью, а не цветным кольцом (§5 гайда), как
+   у .transcript-field:focus-within. Системное кольцо снято: на macOS оно
+   синее. Чекбокс и ползунок получают свою обводку ниже, у своих правил. */
+.settings input:focus,
+.settings select:focus,
+.settings textarea:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
 .settings input::placeholder,
-.settings textarea::placeholder { color: #8e8e93; }
+.settings textarea::placeholder { color: var(--ink-3); }
+
+/* Селектор — пилюля со своей стрелкой ▾ (§5 гайда), тот же приём, что у
+   .overlay .lang-force выше: два градиента-половинки треугольника цветом
+   --ink-3, а не картинка, чтобы цвет шёл переменной и менялся с темой.
+   Отступ справа оставляет под стрелку место. Объявлен здесь отдельно, а не
+   общим правилом с .lang-force: там 11px и свой потолок ширины, тут поле
+   формы на всю строку. */
+.settings select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink-3) 50%),
+    linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  border-radius: var(--r-pill);
+  padding: 8px 28px 8px var(--gap-5);
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease);
+}
+
+.settings select:not(:disabled):hover {
+  background-color: var(--fill-hover);
+}
 
 /* Многострочное поле настроек (теперь это только список языков перевода —
    словарь терминов стал редактором, см. .dictionary-editor ниже; класс
@@ -418,51 +472,76 @@ body {
 .settings label.check-row {
   flex-direction: row;
   align-items: center;
-  gap: 8px;
-  color: #f2f2f7;
+  gap: var(--gap-2);
+  color: var(--ink);
   cursor: pointer;
 }
+/* Галка — --ink, а не системный синий (синего в приложении нет, §8 гайда).
+   Обводка фокуса своя: общее правило фокуса полей снимает outline, а у
+   системного чекбокса внутренней тени нет — клавиатуре нужно что-то видимое. */
 .settings .check-row input[type='checkbox'] {
-  accent-color: #0a84ff;
+  accent-color: var(--ink);
   box-shadow: none;
+}
+.settings .check-row input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--line-strong);
+  outline-offset: 2px;
 }
 
 /* Выпадающий список с кнопкой справа (устройство записи + Refresh). */
-.row-with-button { display: flex; gap: 8px; align-items: center; }
+.row-with-button { display: flex; gap: var(--gap-2); align-items: center; }
 .row-with-button select { flex: 1; min-width: 0; }
 /* Пара Smart Replace: два поля делят строку поровну, кнопке — сколько
    нужно. Отступ снизу разводит пары списка, которые иначе слипаются. */
-.replace-row { margin-bottom: 8px; }
+.replace-row { margin-bottom: var(--gap-2); }
 .replace-row input { flex: 1; min-width: 0; }
+
+/* Карточка роли (§5 гайда): --bg-raised, рамка --line, радиус --r-card,
+   padding 11px 12px. Раньше правила у класса не было — роли шли голым
+   столбцом полей, и соседние роли сливались между собой. Внутри карточки
+   теней нет, поля на ней — те же --fill. */
+.role-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-3);
+  padding: var(--gap-4) 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
 
 /* ===== Менеджер моделей (раздел Models) =====
    Строка на модель: слева название, размер и чем она отличается на практике,
    справа действия. Не таблица — колонок всего две, а подпись под названием
    переносится и таблицу бы всё равно сломала.
 
-   Строка — плоская карточка на полтона светлее фона. */
-.model-list { display: flex; flex-direction: column; gap: 8px; }
+   Строка — карточка по §5 гайда: --bg-raised, рамка --line, радиус
+   --r-card, padding 11px 12px. */
+.model-list { display: flex; flex-direction: column; gap: var(--gap-3); }
 
 .model-row {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.05);
+  gap: var(--gap-4);
+  padding: var(--gap-4) 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--bg-raised);
 }
 
 /* Нажатие на скачанную модель делает её активной — курсор обязан это
    показывать, иначе про строку-кнопку никто не узнает (кнопка Use рядом
-   остаётся как очевидный путь). */
+   остаётся как очевидный путь). Наведение — заливка --fill. */
 .model-row.clickable { cursor: pointer; }
-.model-row.clickable:hover { background: rgba(255, 255, 255, 0.07); }
+.model-row.clickable:hover { background: var(--fill); }
 
-/* Активная модель — единственная выделенная строка в списке. Синяя рамка, а
-   не заливка: заливка спорила бы с выделенным разделом в столбце слева. */
+/* Активная модель — единственная выделенная строка в списке: заливка выбора
+   --fill-selected и рамка погуще (--line-strong). Не цветом и не тенью —
+   цвет в приложении означает состояние, а не выбор (§8 гайда), а карточная
+   тень отдана активному разделу в столбце слева. Плюс бейдж «In use». */
 .model-row.active {
-  background: rgba(10, 132, 255, 0.12);
-  box-shadow: inset 0 0 0 1px rgba(10, 132, 255, 0.45);
+  background: var(--fill-selected);
+  border-color: var(--line-strong);
 }
 
 .model-main {
@@ -470,80 +549,158 @@ body {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--gap-1);
 }
 
-.model-title { display: flex; align-items: baseline; gap: 8px; }
-.model-label { font-size: 13px; font-weight: 600; color: #f2f2f7; }
+.model-title { display: flex; align-items: baseline; gap: var(--gap-2); }
+/* Имя в карточке — 13px/550 (§3 гайда). */
+.model-label { font-size: 13px; font-weight: 550; color: var(--ink); }
 
 /* Размер прижат к правому краю названия: цифры выстраиваются в столбец,
    и список читается по размеру сверху вниз, ради чего он так и отсортирован. */
 .model-size {
   margin-left: auto;
   font-size: 12px;
-  color: #a1a1a6;
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-/* Пометка «в работе» — тот же плоский бейдж, что .shortcut-badge, но синий. */
+/* Пометка «в работе» — чип по §5 гайда: пилюля, 4px 9px, 11px, --fill /
+   --ink-2. Прежние синий цвет, капитель и разрядка ушли: разрядка в наборе
+   одна, у ON AIR, а выбор строки показывает уже её заливка. */
 .model-badge {
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #6dbcff;
-  background: rgba(10, 132, 255, 0.22);
+  padding: var(--gap-1) var(--gap-3);
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  color: var(--ink-2);
+  background: var(--fill);
   white-space: nowrap;
 }
 
-.model-actions { display: flex; gap: 6px; flex-shrink: 0; }
-.model-actions button { padding: 5px 10px; font-size: 12px; }
+/* Кнопки действий строки (Download / Use / Delete) — компактные вторичные
+   элементы: сохраняют свою плашку 4px 9px и 12px, а не размер действия §5
+   (8px 16px, 13px) — три такие кнопки не поместились бы в строку рядом с
+   названием (то же правило, что у .mw-format-btn и других компактных
+   кнопок главного окна, см. комментарий у «Кнопки ДЕЙСТВИЙ главного
+   окна»). */
+.model-actions { display: flex; gap: var(--gap-2); flex-shrink: 0; }
+.model-actions button { padding: var(--gap-1) var(--gap-3); font-size: 12px; }
 
-.settings progress { width: 100%; height: 6px; }
+/* Полоса загрузки — дорожка уровня из §5 гайда: высота 4px (в пункте
+   столбца 3px, см. выше), радиус пилюли, фон --fill, заполнение --ink.
+   Системный progress синий, а синего в приложении нет; поэтому appearance
+   снят и обе части нарисованы псевдоэлементами WebKit (Tauri на macOS
+   другого движка не имеет).
+   Полоса без значения (размер неизвестен, <progress /> без value) не
+   рисует заполнения вовсе, поэтому для неё своя «бегущая» заливка на самом
+   элементе: иначе стоящая пустая дорожка выглядела бы как зависание.
+   ponytail: только -webkit-, без ::-moz-progress-bar, усложнять — если
+   приложение когда-нибудь поедет не на WebKit. */
+.settings progress {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 4px;
+  border: none;
+  border-radius: var(--r-pill);
+  background: var(--fill);
+  overflow: hidden;
+}
+.settings progress::-webkit-progress-bar {
+  background: var(--fill);
+  border-radius: var(--r-pill);
+}
+.settings progress::-webkit-progress-value {
+  background: var(--ink);
+  border-radius: var(--r-pill);
+}
+.settings progress:indeterminate {
+  background-image: linear-gradient(90deg, transparent 0 35%, var(--ink-3) 35% 65%, transparent 65% 100%);
+  background-size: 200% 100%;
+  animation: progress-sweep 1.2s linear infinite;
+}
+.settings progress:indeterminate::-webkit-progress-bar {
+  background: transparent;
+}
+@keyframes progress-sweep {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
 
 /* Полоса со строкой под ней: сколько из скольки и с какой скоростью. Строка
    моноширинная по цифрам — она меняется несколько раз в секунду, и без этого
    «812 MB of 1.6 GB · 12.4 MB/s» дёргалось бы на каждом обновлении. */
-.download-progress { margin-top: 6px; }
+.download-progress { margin-top: var(--gap-2); }
 .download-progress .hint {
-  margin-top: 2px;
+  margin-top: var(--gap-1);
   font-variant-numeric: tabular-nums;
 }
 
 /* Занято на диске — итог раздела, поэтому отделён линией сверху: это не ещё
    одна подсказка к последней строке списка. */
 .disk-usage {
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: var(--gap-3);
+  border-top: 1px solid var(--line);
 }
-.disk-usage strong { color: #f2f2f7; font-weight: 600; }
+.disk-usage strong { color: var(--ink); font-weight: 550; }
 
 /* Ползунок с числом рядом: без видимого значения ползунок бесполезен —
-   по одной ручке не понять, 1.0× там или 4.7×. Рамка/фон/паддинг от общего
-   правила `.settings input` тут не нужны — дорожку и ручку рисует сама
-   система, поверх них они выглядят коробкой вокруг ползунка. */
-.slider-row { display: flex; align-items: center; gap: 12px; }
+   по одной ручке не понять, 1.0× там или 4.7×. Рамка/фон/паддинг/тень фокуса
+   от общего правила `.settings input` тут не нужны — иначе они выглядели бы
+   коробкой вокруг ползунка.
+   Дорожка и бегунок нарисованы сами (§5 гайда: дорожка --fill высотой 4px и
+   радиусом пилюли, бегунок --ink): системный ползунок синий, а синего в
+   приложении нет. Высота самого input равна бегунку, а дорожка меньше —
+   поэтому у бегунка отрицательный margin-top, который ставит его по центру
+   дорожки: (4 - 14) / 2 = -5px. Недоступный ползунок — бегунок --ink-3 и
+   обычный курсор, а не opacity: цвет тише, форма та же.
+   ponytail: только -webkit-, без ::-moz-range-*, усложнять — если
+   приложение когда-нибудь поедет не на WebKit. */
+.slider-row { display: flex; align-items: center; gap: var(--gap-4); }
 .slider-row input[type='range'] {
   flex: 1;
   padding: 0;
   border: none;
   background: transparent;
-  accent-color: #0a84ff;
+  box-shadow: none;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  height: var(--gap-5);
+  cursor: pointer;
 }
-.slider-row input[type='range']:disabled { opacity: 0.4; }
+.slider-row input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: var(--fill);
+}
+.slider-row input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--gap-5);
+  height: var(--gap-5);
+  margin-top: -5px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+}
+.slider-row input[type='range']:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--line-strong);
+  outline-offset: 2px;
+}
+.slider-row input[type='range']:disabled { cursor: default; }
+.slider-row input[type='range']:disabled::-webkit-slider-thumb { background: var(--ink-3); }
 .slider-value {
   min-width: 48px;
   text-align: right;
   font-size: 13px;
-  color: #f2f2f7;
+  color: var(--ink);
   /* Табличные цифры: иначе строка дёргается по ширине при перетаскивании. */
   font-variant-numeric: tabular-nums;
 }
 
-.hint { font-size: 12px; color: #8e8e93; line-height: 1.4; }
-.hint code { background: #2c2c2e; padding: 1px 4px; border-radius: 3px; }
+/* Подсказка — второй план: 12px --ink-2, межстрочный 1.45 (§3 гайда). */
+.hint { font-size: 12px; color: var(--ink-2); line-height: 1.45; }
+.hint code { background: var(--fill); padding: 1px var(--gap-1); border-radius: var(--r-tile); }
 
 /* Базовое правило главной кнопки вне .chassis — те же токены, что у
    .chassis button.primary ниже (§5 гайда): сплошная --solid, пилюля. */
@@ -558,51 +715,59 @@ button.primary {
   cursor: pointer;
 }
 
-.ok { color: #30d158; font-size: 12px; }
+/* Успех — нейтральным --ink-2, а не зелёным (§8 гайда: зелёного в приложении
+   нет). Слово и знак, которые заменяют цвет, приходят от разметки. */
+.ok { color: var(--ink-2); font-size: 12px; }
 
+/* Поле захвата хоткея — поле формы, а не кнопка действия: --fill, радиус
+   --r-field, без рамки (§5 гайда). Идёт «Обычной» кнопкой от .chassis button,
+   но цвет, радиус и отступы переопределяет. Запись комбинации — внутренняя
+   обводка --line-strong, как фокус полей: рамки и цветной подсветки у поля
+   нет, а заливкой её не показать — общее наведение .chassis button (0,3,1)
+   перебило бы любую заливку здесь, пока мышь над полем. */
 .hotkey-capture {
   align-self: flex-start;
   min-width: 180px;
-  background: #2c2c2e;
-  border: 1px solid #3a3a3c;
-  border-radius: 6px;
-  color: #f2f2f7;
-  padding: 8px 10px;
+  background: var(--fill);
+  border: none;
+  border-radius: var(--r-field);
+  color: var(--ink);
+  padding: 8px 11px;
   font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
 .hotkey-capture.recording {
-  border-color: #0a84ff;
-  color: #0a84ff;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
 /* Строка с одиночной кнопкой действия (Test connection). Собственного
    оформления кнопки здесь больше нет: настройки несут .chassis, и кнопка
-   берёт то же стекло, что и кнопки панели, — второй копии не нужно. */
-.download { display: flex; gap: 8px; align-items: center; }
-.err { color: #ff453a; font-size: 12px; }
+   берёт ту же заливку, что и кнопки панели, — второй копии не нужно. */
+.download { display: flex; gap: var(--gap-2); align-items: center; }
+/* Ошибка — единственное, что здесь красится, и только текстом (§8 гайда). */
+.err { color: var(--danger); font-size: 12px; }
 
 /* Раздел настроек ИИ — тот же язык, что у остального .settings, плюс
    разделительная линия сверху: полей много и без неё раздел сливается с
    моделью транскрипции выше. */
 .settings h2 {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  color: #f2f2f7;
-  padding-top: 16px;
-  border-top: 1px solid #3a3a3c;
+  color: var(--ink);
+  padding-top: var(--gap-6);
+  border-top: 1px solid var(--line);
 }
-.settings select option:disabled { color: #6e6e73; }
+.settings select option:disabled { color: var(--ink-3); }
 /* Хост, на который уйдут запросы — видимость обращения к сети, а не
    абстрактное «ИИ» (см. бриф). Моноширинный, чтобы длинный URL не прыгал. */
 .ai-host {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
-  color: #a1a1a6;
-  background: #2c2c2e;
-  border-radius: 6px;
-  padding: 6px 10px;
+  color: var(--ink-2);
+  background: var(--fill);
+  border-radius: var(--r-field);
+  padding: var(--gap-2) var(--gap-4);
   word-break: break-all;
 }
 
@@ -1121,8 +1286,9 @@ button.primary {
    (--fill-hover, --fill-active) с переходом --fast; кнопка не «садится» и не
    меняет размер.
 
-   Живут на .chassis (оверлей + главное окно); .settings свои кнопки не
-   трогает — она не несёт класс .chassis. */
+   Живут на .chassis — его несут оверлей, главное окно и настройки с Setup
+   (`settings chassis chassis-flush`), так что кнопки настроек берут тот же
+   материал. */
 .chassis button {
   position: relative;
   background: var(--fill);
@@ -2464,7 +2630,7 @@ button.primary {
    внимание с кнопкой Save ей незачем. */
 .settings-foot .settings-version {
   margin-left: auto;
-  color: #8e8e93;
-  font-size: 12px;
+  color: var(--ink-3);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
