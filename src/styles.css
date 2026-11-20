@@ -1,20 +1,117 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
-/* Материал светлого поля ввода — белая полупрозрачная плашка поверх
-   тёмного стекла корпуса, с волосяной рамкой вместо утопленной тени
-   (плоский язык, без скевоморфизма).
+/* ===== Токены оформления =====
+   Единственное место, где живут цвета, тени, радиусы, шаг и движение; всё
+   остальное в файле ссылается на них через var(). Спецификация — §2 и §9
+   docs/frontend-style-guide.md.
 
-   Переменными, а не общим классом, потому что делят этот материал два очень
-   разных элемента: контейнер CodeMirror в оверлее/главном окне и обычные
-   input/select/textarea в настройках. Размеры, отступы и поведение у них
-   своё, а материал обязан быть один — иначе третья копия разъедется при
-   первой же правке (см. бриф: общие куски выносить, а не копировать). */
+   Тёмные значения объявлены дважды: в media-запросе под
+   :not([data-theme="light"]) и в блоке [data-theme="dark"]. Без второго
+   ручной выбор «тёмная» в светлой системе не сработал бы, а без :not первого
+   системная тёмная тема перебивала бы ручной выбор «светлая». Блоки держать
+   рядом и правкой в одном — править оба, значения обязаны совпадать.
+
+   Радиусы, шаг и движение от темы не зависят, поэтому живут только в первом
+   блоке. Цветных значений ровно два — --rec и --danger. */
 :root {
-  --glass-field-bg: rgba(255, 255, 255, 0.82);
-  --glass-field-text: #1c1c1e;
-  --glass-field-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  --bg: #ffffff;
+  --bg-raised: #fcfcfc;
+  --bg-sunken: #f5f5f5;
+  --fill: #efefef;
+  --fill-hover: #e8e8e8;
+  --fill-active: #e0e0e0;
+  --fill-selected: #e4e4e4;
+
+  --ink: #1a1a1a;
+  --ink-2: #6b6b70;
+  --ink-3: #9a9aa0;
+
+  --solid: #1c1c1c;
+  --solid-hover: #2e2e2e;
+  --solid-active: #000000;
+  --solid-ink: #ffffff;
+
+  --line: rgba(0, 0, 0, 0.07);
+  --line-strong: rgba(0, 0, 0, 0.12);
+  --shadow-window: 0 14px 38px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.08);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.06);
+
+  --rec: #e5484d;
+  --danger: #d7373c;
+
+  --r-window: 18px;
+  --r-card: 13px;
+  --r-field: 11px;
+  --r-tile: 8px;
+  --r-pill: 999px;
+
+  --gap-1: 4px;
+  --gap-2: 7px;
+  --gap-3: 9px;
+  --gap-4: 11px;
+  --gap-5: 14px;
+  --gap-6: 18px;
+
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --fast: 120ms;
+  --base: 180ms;
 }
 
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1e1e20;
+    --bg-raised: #232326;
+    --bg-sunken: #161618;
+    --fill: #2b2b2e;
+    --fill-hover: #333336;
+    --fill-active: #3a3a3d;
+    --fill-selected: #3a3a3d;
+
+    --ink: #f2f2f4;
+    --ink-2: #a0a0a6;
+    --ink-3: #76767b;
+
+    --solid: #f2f2f4;
+    --solid-hover: #ffffff;
+    --solid-active: #dddde0;
+    --solid-ink: #1a1a1a;
+
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --shadow-window: 0 14px 38px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+
+    --rec: #ff5c60;
+    --danger: #ff6b6f;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #1e1e20;
+  --bg-raised: #232326;
+  --bg-sunken: #161618;
+  --fill: #2b2b2e;
+  --fill-hover: #333336;
+  --fill-active: #3a3a3d;
+  --fill-selected: #3a3a3d;
+
+  --ink: #f2f2f4;
+  --ink-2: #a0a0a6;
+  --ink-3: #76767b;
+
+  --solid: #f2f2f4;
+  --solid-hover: #ffffff;
+  --solid-active: #dddde0;
+  --solid-ink: #1a1a1a;
+
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --shadow-window: 0 14px 38px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+
+  --rec: #ff5c60;
+  --danger: #ff6b6f;
+}
 body {
   font-family: -apple-system, BlinkMacSystemFont, sans-serif;
   color: #f2f2f7;
