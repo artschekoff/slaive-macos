@@ -39,6 +39,10 @@ test('the dark media block does not fight a manual light choice', () => {
   assert.match(media, /:root:not\(\[data-theme="light"\]\)/)
 })
 
+// Список исключений здесь пуст и пополняться не должен: единственное, что
+// вызывающий пропускает, — блоки токенов (':root'), где цвета объявляются
+// литералами по замыслу. Литерал в компоненте — не «пока не дошли», а ошибка:
+// тема тихо разъедется. Нужен новый цвет — заводите токен в §2 гайда.
 test('no literal colours outside the token blocks', () => {
   assert.deepEqual(findColorLiterals(css, { ignore: [':root'] }), [])
 })
@@ -63,9 +67,18 @@ test('live numbers do not jitter', () => {
 
 // Цветным считается токен по значению, а не по имени: будущий --success или
 // --brand с любым названием всё равно попадёт сюда. Серая шкала слегка
-// подкрашена (--ink-2 — холодный серый), поэтому порог насыщенности высокий.
+// подкрашена (--ink-2 — холодный серый), поэтому порог не нулевой.
+// Запас измерен: самый «цветной» из серых токенов — 0.083 (--ink и --solid
+// тёмной темы, #f2f2f4), а --rec и --danger сидят на 0.67–1.0. Порог 0.12 —
+// между ними; приглушённый фирменный оттенок (#6b7a99 ≈ 0.18, #5a6f8f ≈ 0.23)
+// уже его пробивает. Поднимать порог выше 0.15 нельзя: такие оттенки пройдут.
+// ponytail: читаются только #rgb и #rrggbb; rgb()/hsl()/#rrggbbaa в блоках
+// токенов не проверяются (сегодня их нет, кроме серых rgba для линий и теней),
+// усложнять, когда в токен попадёт цвет не в hex.
+const THRESHOLD = 0.12
 function saturation(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+  const full = hex.length === 4 ? '#' + [...hex.slice(1)].map((c) => c + c).join('') : hex
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(full.slice(i, i + 2), 16) / 255)
   const max = Math.max(r, g, b)
   const min = Math.min(r, g, b)
   const l = (max + min) / 2
@@ -76,8 +89,8 @@ test('only two colour tokens exist, by value, in every theme block', () => {
   const blocks = css.match(/(?::root[^{]*|@media[^{]*\{\s*:root[^{]*)\{[^}]*\}/g)!
   const coloured = new Set<string>()
   for (const blk of blocks) {
-    for (const m of blk.matchAll(/(--[a-z0-9-]+)\s*:\s*(#[0-9a-f]{6})\b/gi)) {
-      if (saturation(m[2]) > 0.3) coloured.add(m[1])
+    for (const m of blk.matchAll(/(--[a-z0-9-]+)\s*:\s*(#(?:[0-9a-f]{6}|[0-9a-f]{3}))(?![0-9a-f])/gi)) {
+      if (saturation(m[2]) > THRESHOLD) coloured.add(m[1])
     }
   }
   assert.deepEqual([...coloured].sort(), ['--danger', '--rec'])
@@ -116,4 +129,36 @@ test('the irreversible-action confirmation is the red text; the buttons are ordi
   assert.match(rule![0], /color:\s*var\(--danger\)/)
   const clear = css.match(/button\.mw-history-clear\s*\{[^}]*\}/)![0]
   assert.doesNotMatch(clear, /--danger|--rec/)
+})
+
+// §1: полупрозрачных заливок поверх фона нет, кроме подложки модального слоя.
+// opacity на элементе с background делает заливку полупрозрачной — гаснуть надо
+// цветом текста. Подложка исключения не требует: она полупрозрачна цветом
+// токена --scrim (альфа внутри rgba), а не свойством opacity.
+//
+// Состояние объявляют отдельным правилом (.lang-force:disabled, .mic.busy), а
+// заливку — базовым, поэтому сравнивать «в одном ли правиле» нельзя: дефект
+// пролезет именно так. Селектор состояния сводится к базовому — без
+// псевдокласса и без последнего составного класса.
+// ponytail: сведение строковое и снимает только хвост (:псевдо, .класс без
+// пробела перед ним); состояние, записанное иначе ([disabled], :is(…)), не
+// поймается, усложнять, когда такое правило появится.
+// Шаги @keyframes (50%, from, to) не правила элемента: анимация pulse на
+// .mic.live мигает целой кнопкой, и это отдельный вопрос, не заливка в покое.
+test('no element with a background also sets opacity, in the same rule or a state rule', () => {
+  const bases = new Set(
+    ['background', 'background-color']
+      .flatMap((p) => findDeclarations(css, p))
+      .flatMap((d) => d.selector.split(',').map((s) => s.trim())),
+  )
+  const isStep = (s: string) => /^(?:\d+%|from|to)$/.test(s)
+  const reduce = (sel: string): string[] => {
+    const noPseudo = sel.replace(/(?::{1,2}[\w-]+(?:\([^)]*\))?)+$/, '')
+    return [sel, noPseudo, noPseudo.replace(/(?<=[\w\]])\.[\w-]+$/, '')]
+  }
+  const both = findDeclarations(css, 'opacity')
+    .filter((d) => !isStep(d.selector))
+    .filter((d) => d.selector.split(',').some((s) => reduce(s.trim()).some((c) => bases.has(c))))
+    .map((d) => d.selector)
+  assert.deepEqual(both, [])
 })

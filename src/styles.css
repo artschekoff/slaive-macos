@@ -931,7 +931,9 @@ button.primary {
   animation: pulse 1.2s ease-in-out infinite;
 }
 
-.overlay .mic.busy { opacity: 0.4; cursor: default; }
+/* Идёт расшифровка: кнопка гаснет цветом значка (он берёт currentColor), а не
+   opacity — полупрозрачная заливка поверх фона запрещена (§1 гайда). */
+.overlay .mic.busy { color: var(--ink-3); cursor: default; }
 
 @keyframes pulse {
   50% { opacity: 0.55; }
@@ -2544,8 +2546,13 @@ button.primary {
   flex-shrink: 0;
 }
 
+/* Выключенный (идёт автоперевод) гаснет цветом текста, а не opacity:
+   полупрозрачная заливка поверх фона запрещена (§1 гайда) — как у
+   .mw-lang-select:disabled выше. Стрелка ▾ остаётся --ink-3, тот же цвет, до
+   которого гаснет текст. */
 .overlay .lang-force:disabled {
-  opacity: 0.45;
+  color: var(--ink-3);
+  cursor: default;
 }
 
 /* Строка «текст заменён, вернуть?» — нейтральная плашка, не ошибка (ср.

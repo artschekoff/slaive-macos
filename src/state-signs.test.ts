@@ -32,8 +32,6 @@ test('no window writes a bare .ok/.warn/.err class — only the components do', 
     (f) => f.endsWith('.tsx') && f !== 'StateText.tsx',
   )
   for (const f of files) {
-    // Setup помечает строку составным классом .setup-row.ok — это не текст состояния
-    if (f === 'SetupWindow.tsx') continue
     const classes = [...strip(read(f)).matchAll(/className="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/))
     assert.deepEqual(classes.filter((c) => ['ok', 'warn', 'err'].includes(c)), [], f)
   }
@@ -60,5 +58,6 @@ test('the clear-history modal: danger text, and no solid button at all', () => {
   const src = strip(read('HistoryView.tsx'))
   const modal = src.slice(src.indexOf('className="modal-backdrop"'))
   assert.match(modal, /className="modal-text modal-text-danger"/)
-  assert.doesNotMatch(modal, /className="primary"/)
+  const classes = [...modal.matchAll(/className="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/))
+  assert.ok(!classes.includes('primary'), 'в модалке есть сплошная кнопка .primary')
 })
