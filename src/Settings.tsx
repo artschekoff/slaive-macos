@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { listen } from '@tauri-apps/api/event'
+import { listen, emit } from '@tauri-apps/api/event'
 import { getVersion } from '@tauri-apps/api/app'
 import { ShortcutCapture } from './ShortcutCapture'
 import { DictionaryField } from './DictionaryField'
@@ -44,7 +44,7 @@ import {
   type ActionShortcutKey,
 } from './action-tree'
 import { formatBytes } from './format'
-import { applyTheme, THEME_PREFERENCES, type ThemePreference } from './theme'
+import { THEME_PREFERENCES, THEME_CHANGED_EVENT, type ThemePreference } from './theme'
 import { reduceDownload, progressLabel, summarize, type Download } from './download-progress'
 
 // Границы ползунков. Второй источник правды рядом с Rust (audio.rs:
@@ -83,6 +83,12 @@ const ACTION_MODIFIER_ERROR =
 const FOLLOW_MODIFIER_ERROR =
   'Follow needs at least one modifier. The panel catches this combination before the text field ' +
   'does, so a bare key would stop reaching the editor at all.'
+
+const THEME_LABELS: Record<ThemePreference, string> = {
+  system: 'System',
+  light: 'Light',
+  dark: 'Dark',
+}
 
 export function Settings() {
   const [s, setS] = useState<S | null>(null)
@@ -1207,12 +1213,6 @@ export function Settings() {
     </>
   )
 
-  const THEME_LABELS: Record<ThemePreference, string> = {
-    system: 'System',
-    light: 'Light',
-    dark: 'Dark',
-  }
-
   const appearanceSection = (
     <>
       <label>
@@ -1223,10 +1223,11 @@ export function Settings() {
             onChange={(e) => {
               const theme = e.target.value as ThemePreference
               patch({ theme })
-              // Красим окно сразу, до Save: как и с прозрачностью, тему
-              // судят глазом. Остальные окна подхватят выбор при следующем
-              // открытии, когда main.tsx прочтёт сохранённые настройки.
-              applyTheme(document.documentElement, theme)
+              // Красим окна сразу, до Save: как и с прозрачностью, тему
+              // судят глазом. emit идёт во все окна, включая это, — у каждого
+              // слушатель в main.tsx. Окна не пересоздаются, так что без
+              // события остальные остались бы старой темы до перезапуска.
+              emit(THEME_CHANGED_EVENT, theme).catch(() => {})
             }}
           >
             {THEME_PREFERENCES.map((t) => (

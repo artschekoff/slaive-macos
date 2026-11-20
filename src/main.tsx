@@ -6,7 +6,8 @@ import { Overlay } from './Overlay'
 import { MainWindow } from './MainWindow'
 import { SetupWindow } from './SetupWindow'
 import { getSettings } from './api'
-import { applyTheme, watchSystemTheme, type ThemePreference } from './theme'
+import { listen } from '@tauri-apps/api/event'
+import { applyTheme, THEME_PREFERENCES, THEME_CHANGED_EVENT, type ThemePreference } from './theme'
 import './styles.css'
 
 const label = getCurrentWebviewWindow().label
@@ -30,20 +31,19 @@ function render() {
 let preference: ThemePreference = 'system'
 getSettings()
   .then((s) => {
-    preference = s.theme
+    // Рукой отредактированное «purple» дало бы data-theme без блока токенов
+    // и выбор молча не сработал бы; неизвестное значение читаем как «system».
+    if (THEME_PREFERENCES.includes(s.theme)) preference = s.theme
   })
   .catch(() => {})
   .finally(() => {
     applyTheme(document.documentElement, preference)
-    // Отписка не нужна: окно живёт, пока живёт этот модуль. Подписка нужна,
-    // чтобы смена темы macOS перекрасила уже открытое окно. Предпочтение
-    // берём из атрибута, а не из замыкания: окно настроек меняет тему на
-    // лету, и устаревшее значение затёрло бы свежий выбор.
-    watchSystemTheme(window.matchMedia('(prefers-color-scheme: dark)'), () =>
-      applyTheme(
-        document.documentElement,
-        (document.documentElement.getAttribute('data-theme') as ThemePreference | null) ?? 'system',
-      ),
-    )
+    // Смену системной темы подписки не требует: стилевой слой следит за ней
+    // сам через @media. Подписка нужна на выбор из настроек — окна живут, пока
+    // живо приложение, и сами настройки больше не прочтут. Отписка не нужна:
+    // слушатель живёт столько же, сколько окно.
+    listen<ThemePreference>(THEME_CHANGED_EVENT, (e) =>
+      applyTheme(document.documentElement, e.payload),
+    ).catch(() => {})
     render()
   })
