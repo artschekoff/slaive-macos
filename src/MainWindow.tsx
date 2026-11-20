@@ -9,6 +9,7 @@ import {
   type VimMode,
 } from './transcript-editor'
 import { arrowsControlList } from './arrow-routing'
+import { iconForNode, iconForRecent, SubmenuArrow } from './action-icons'
 import {
   rootMenuState,
   currentLevel,
@@ -1268,7 +1269,8 @@ export function MainWindow() {
                 onClick={() => activateColumnItem(item)}
                 title={`Run ${item.recent.label} again`}
               >
-                {item.recent.label}
+                <span className="mw-item-icon">{iconForRecent()}</span>
+                <span className="mw-item-label">{item.recent.label}</span>
                 {accel && <span className="shortcut-badge">{formatShortcutBadge(accel)}</span>}
               </button>
               <button
@@ -1314,8 +1316,15 @@ export function MainWindow() {
             disabled={disabled}
             onClick={() => activateColumnItem(item)}
           >
-            {item.node.label}
+            <span className="mw-item-icon">{iconForNode(item.node.id)}</span>
+            <span className="mw-item-label">{item.node.label}</span>
             {accel && <span className="shortcut-badge">{formatShortcutBadge(accel)}</span>}
+            {/* Стрелка — только у ветки: она обещает следующий уровень, а не
+                выполнение. Ставится после бейджа, крайней справа, как в
+                системных меню. */}
+            {item.node.kind === 'branch' && (
+              <span className="mw-item-arrow">{SubmenuArrow}</span>
+            )}
           </button>
         )
       })}
@@ -1337,6 +1346,20 @@ export function MainWindow() {
   useEffect(() => {
     setSelectedIndex(resetSelectionForLevel())
   }, [idlePanelKey, quickFingerprint])
+
+  // Подсвеченный пункт — всегда в поле зрения. Понадобилось вместе со
+  // строками: чипы переносились по ширине и весь список помещался в кадр, а
+  // полноширинные строки при шести действиях плюс трёх быстрых перестают
+  // влезать, и список получил предел высоты с прокруткой (см. styles.css).
+  // Без этого стрелки уводили бы выбор за нижний край — подсветка есть, а
+  // смотреть не на что. `block: 'nearest'` — прокрутка ровно до края, а не
+  // рывок выбранной строки в середину списка на каждом шаге.
+  useEffect(() => {
+    const grid = gridRef.current
+    if (!grid || columnItems.length === 0) return
+    const id = `mw-option-${depth}-${columnItems[selectedGridIndex].key}`
+    document.getElementById(id)?.scrollIntoView({ block: 'nearest' })
+  }, [selectedGridIndex, idlePanelKey, quickFingerprint])
 
   // Ключ ЖИВОЙ панели стопки: не «какой уровень меню открыт», а «что сейчас
   // стоит на его месте» — уровень, форма Ask AI или панель

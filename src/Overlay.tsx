@@ -11,6 +11,7 @@ import {
   appendJournal,
   followToMainWindow,
   getLastRecording,
+  cancelAiAction,
   getSettings,
   hideOverlay,
   openPrivacyPane,
@@ -43,11 +44,14 @@ import {
 } from './transcript-editor'
 import { resampleLevels } from './levels'
 import {
-  buildRoleSystemPrompt,
+  cancelsAutoRefine,
   findRole,
+  planRefineStages,
   roleForApp,
+  runRefineChain,
   type AppRole,
   type DictorRole,
+  type RefineStage,
 } from './dictor-roles'
 import { parseLanguageList } from './action-tree'
 import { applySmartReplaces, type SmartReplace } from './smart-replace'
@@ -435,11 +439,112 @@ export function Overlay() {
     }
   }, [])
 
+  // Токен идущего авто-прохода и текст, который в нём ушёл в запрос.
+  // Счётчик — тот же приём, что requestId в apply-state.ts главного окна:
+  // ответ и следующий этап сверяются с ним, и всё, что принадлежит
+  // отменённому проходу, молча отбрасывается. refineSentRef не только
+  // хранит текст для сравнения, но и служит признаком «проход идёт»:
+  // null — ничего не ждём.
+  const refinePassRef = useRef(0)
+  const refineSentRef = useRef<string | null>(null)
+
+  // Рвёт идущий проход целиком: и запрос в полёте, и ещё не начатый второй
+  // этап (следующий виток цикла увидит чужой токен и не стартует).
+  // cancelAiAction рвёт именно HTTP (tokio::select! в run_ai_action), а не
+  // отпускает интерфейс: за ответ, которому уже некуда лечь, платят
+  // токенами. То же решение, что onCancel в главном окне.
+  const cancelRefinePass = () => {
+    if (refineSentRef.current === null) return
+    refinePassRef.current++
+    refineSentRef.current = null
+    void cancelAiAction()
+    setRefining(false)
+  }
+
+  // Правка руками, пока проход в полёте, — отмена. Ответ, когда придёт,
+  // заменил бы весь документ и стёр то, что человек печатает прямо сейчас;
+  // это хуже, чем отсутствие автоправки вовсе. Что считать правкой —
+  // cancelsAutoRefine (dictor-roles.ts): только изменение документа, не
+  // движение курсора и не вход в insert-режим.
+  //
+  // Вставка расшифровки СЛЕДУЮЩЕЙ записи приходит сюда же и тоже рвёт
+  // прошлый проход — и правильно: он относится к тексту, которого больше
+  // нет в поле.
+  const onEditorDocChanged = (hasText: boolean) => {
+    setHasText(hasText)
+    const sent = refineSentRef.current
+    if (sent === null) return
+    const textNow = viewRef.current?.state.doc.toString() ?? ''
+    if (cancelsAutoRefine({ docChanged: true, textNow, textSent: sent })) cancelRefinePass()
+  }
+
+  // Последовательные этапы авто-прохода: каждый — ОТДЕЛЬНЫЙ запрос, вход
+  // следующего — выход предыдущего (перевод переводит уже исправленный
+  // текст, см. planRefineStages). Результат применяется один раз, в конце
+  // всей цепочки: промежуточный текст в поле не показывается, иначе человек
+  // увидел бы, как расшифровка дважды прыгает под курсором.
+  const runRefineStages = async (stages: RefineStage[], raw: string, pass: number) => {
+    // Проход могли отменить, пока ждали ответ — тогда второй запрос не
+    // начинается вовсе, а поздний ответ первого никуда не кладётся.
+    const cancelled = () => refinePassRef.current !== pass
+    let text: string | null
+    try {
+      text = await runRefineChain(stages, raw, { send: runAiAction, cancelled })
+    } catch (e) {
+      // Отмена приезжает сюда же, что и настоящий отказ провайдера:
+      // cancel_ai_action заставляет run_ai_action вернуть Err("Cancelled.").
+      // Различает их токен прохода — тот же приём, что isCurrentError в
+      // главном окне: чужой токен значит «это ответ отменённого прохода»,
+      // и ошибкой он не является.
+      if (cancelled()) return
+      refineSentRef.current = null
+      setRefining(false)
+      // Упал ПЕРВЫЙ этап — второго не будет: throw оборвал цепочку. Это
+      // осознанно. Перевод сырой расшифровки выглядел бы как нормальный
+      // результат, но был бы хуже обещанного (ослышки, которые правка
+      // только что убрала бы, уехали бы в перевод), и отличить его от
+      // правильного человек не может. Лучше оставить сырой текст и сказать
+      // про ошибку: он на месте и работает.
+      setRefineError(String(e))
+      return
+    }
+    if (text === null) return // проход отменили, пока он шёл
+    refineSentRef.current = null
+    setRefining(false)
+    const v = viewRef.current
+    // Пока ждали ответ, документ сменился — новая запись, правка руками,
+    // другой проход. Класть поверх него устаревший результат нельзя:
+    // проверка по содержимому, а не по фазе, закрывает все пути сразу. Это
+    // второй рубеж: первый — отмена по правке выше.
+    if (!v || v.state.doc.toString() !== raw) return
+    if (text === raw) return // модель ничего не поменяла — и плашка Undo соврала бы
+    resetEditorContent(v, text)
+    setReplaced(raw)
+    // Подпись плашки — по ПОСЛЕДНЕМУ этапу: он и определил, что человек
+    // видит в поле (перевод, если перевод был).
+    setReplacedNotice(stages[stages.length - 1].kind === 'translate' ? TRANSLATE_NOTICE : ROLE_EDIT_NOTICE)
+    v.focus()
+    // Журнал: плитка сессии держит правленый текст — иначе починка
+    // терминов жила бы только до закрытия панели (тот же довод, что у
+    // повторной расшифровки).
+    historyWriteRef.current = historyWriteRef.current
+      .then((entryId) =>
+        entryId !== null
+          ? updateHistoryEntry(entryId, text, lastDurationRef.current)
+          : addHistoryEntry(text, lastDurationRef.current)
+      )
+      .catch((err) => {
+        console.error('история: ИИ-правка не сохранена:', String(err))
+        return null
+      })
+  }
+
   // ИИ-правка транскрипта под активную роль диктора: whisper уже отработал,
-  // текст на экране — поверх него один запрос к провайдеру (тот же
+  // текст на экране — поверх него запрос к провайдеру (тот же
   // run_ai_action, что у действий главного окна), и результат заменяет сырой
-  // текст с Undo-плашкой. Роли нет — ни одного сетевого вызова, функция
-  // выходит сразу: правка строго opt-in.
+  // текст с Undo-плашкой. При выбранном языке перевода запросов два, подряд
+  // (см. planRefineStages). Ни роли, ни языка — ни одного сетевого вызова,
+  // функция выходит сразу: правка строго opt-in.
   //
   // Сырой текст показывается СРАЗУ, а не держится до ответа провайдера:
   // правка — секунды сети поверх уже готового результата, и прятать готовый
@@ -463,44 +568,27 @@ export function Overlay() {
     const source = detectedLangRef.current
     const effLang = lang && source && lang.toLowerCase() === source.toLowerCase() ? '' : lang
     // Ни роли, ни (нужного) перевода — улучшать нечем, ни одного сетевого вызова.
-    if (!role && !effLang) return
+    // Язык расшифровки уходит в рамку роли НАЗВАНИЕМ (см. languageClause):
+    // без него английская рамка с английским профилем перевешивала запрет
+    // переводить, и «Redo as Russian» возвращал русскую расшифровку
+    // по-английски. Тот же `source`, что уже считан выше для решения про
+    // перевод, — один факт, два применения.
+    const stages = planRefineStages(role, dictionaryRef.current, effLang, source ?? '')
+    if (!stages.length) return
     const view = viewRef.current
     if (!view) return
     const raw = view.state.doc.toString()
     if (!raw.trim()) return
+    // Новый проход вытесняет прежний: его запрос рвётся, токен устаревает.
+    cancelRefinePass()
+    const pass = ++refinePassRef.current
+    refineSentRef.current = raw
     setRefining(true)
     setRefineError('')
-    runAiAction(buildRoleSystemPrompt(role, dictionaryRef.current, effLang), raw)
-      .then((fixed) => {
-        const v = viewRef.current
-        // Пока ждали ответ, документ сменился — новая запись, правка руками,
-        // другая правка. Класть поверх него устаревший результат нельзя:
-        // проверка по содержимому, а не по фазе, закрывает все пути сразу.
-        if (!v || v.state.doc.toString() !== raw) return
-        if (fixed === raw) return // модель ничего не поменяла — и плашка Undo соврала бы
-        resetEditorContent(v, fixed)
-        setReplaced(raw)
-        setReplacedNotice(effLang ? TRANSLATE_NOTICE : ROLE_EDIT_NOTICE)
-        v.focus()
-        // Журнал: плитка сессии держит правленый текст — иначе починка
-        // терминов жила бы только до закрытия панели (тот же довод, что у
-        // повторной расшифровки).
-        historyWriteRef.current = historyWriteRef.current
-          .then((entryId) =>
-            entryId !== null
-              ? updateHistoryEntry(entryId, fixed, lastDurationRef.current)
-              : addHistoryEntry(fixed, lastDurationRef.current)
-          )
-          .catch((err) => {
-            console.error('история: ИИ-правка не сохранена:', String(err))
-            return null
-          })
-      })
-      .catch((e) => {
-        // Текст в поле не тронут: его заменяет только ветка успеха выше.
-        setRefineError(String(e))
-      })
-      .finally(() => setRefining(false))
+    // Текст уходит в тегах <transcript> (их ставит runRefineChain): для
+    // модели это данные на обработку, а не реплика, на которую её просят
+    // ответить.
+    void runRefineStages(stages, raw, pass)
   }
 
   // Смена активной роли — постоянное предпочтение (в отличие от разового
@@ -570,7 +658,9 @@ export function Overlay() {
     if (!parent) return
 
     const view = createTranscriptEditor(parent, {
-      onDocChanged: setHasText,
+      // Не просто setHasText: тот же колбэк решает, не пора ли рвать
+      // авто-проход — человек начал править (см. onEditorDocChanged).
+      onDocChanged: onEditorDocChanged,
       placeholderText: '—',
     })
     viewRef.current = view
@@ -1737,27 +1827,33 @@ export function Overlay() {
               постоянства, которого здесь нет. Постоянное предпочтение живёт
               в Recognition settings; выбор здесь действует на одну запись и
               гаснет с началом следующей (см. rec:start). */}
-          <select
-            ref={langForceRef}
-            className="lang-force"
-            value=""
-            disabled={phase !== 'ready' || !hasRecording || retranscribing}
-            aria-label="Re-transcribe this recording in another language"
-            title="⌘R opens this list"
-            onChange={(e) => onForceLanguage(e.target.value as ForcedLanguage)}
-          >
-            <option value="" disabled>
-              {retranscribing ? 'Re-transcribing…' : 'Redo as…'}
-            </option>
-            {FORCED_LANGUAGES.map((l) => (
-              <option key={l.value} value={l.value}>
-                {l.label}
+          {/* Пара «Redo as» обёрнута в .role-group по той же причине, что и
+              две пары ниже: строка теперь переносится (ширина окна
+              фиксирована, см. OVERLAY_WIDTH_PX), и бейдж хоткея не должен
+              уезжать на другую строку без своего селектора. */}
+          <span className="role-group">
+            <select
+              ref={langForceRef}
+              className="lang-force"
+              value=""
+              disabled={phase !== 'ready' || !hasRecording || retranscribing}
+              aria-label="Re-transcribe this recording in another language"
+              title="⌘R opens this list"
+              onChange={(e) => onForceLanguage(e.target.value as ForcedLanguage)}
+            >
+              <option value="" disabled>
+                {retranscribing ? 'Re-transcribing…' : 'Redo as…'}
               </option>
-            ))}
-          </select>
-          {/* Подпись хоткея — тот же бейдж, что на кнопках действий:
-              комбинация видна, а не спрятана в title. */}
-          <span className="shortcut-badge">{formatShortcutBadge(REDO_AS_SHORTCUT)}</span>
+              {FORCED_LANGUAGES.map((l) => (
+                <option key={l.value} value={l.value}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+            {/* Подпись хоткея — тот же бейдж, что на кнопках действий:
+                комбинация видна, а не спрятана в title. */}
+            <span className="shortcut-badge">{formatShortcutBadge(REDO_AS_SHORTCUT)}</span>
+          </span>
           {/* Роль диктора — постоянное предпочтение, в отличие от разового
               «Redo as» слева, поэтому селектор показывает текущее значение
               и виден всегда (пока роли вообще заведены в настройках): роль
