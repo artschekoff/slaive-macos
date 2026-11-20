@@ -75,7 +75,7 @@ test('live numbers do not jitter', () => {
 // ponytail: читаются только #rgb и #rrggbb; rgb()/hsl()/#rrggbbaa в блоках
 // токенов не проверяются (сегодня их нет, кроме серых rgba для линий и теней),
 // усложнять, когда в токен попадёт цвет не в hex.
-const THRESHOLD = 0.12
+const MAX_GREY_SATURATION = 0.12
 function saturation(hex: string): number {
   const full = hex.length === 4 ? '#' + [...hex.slice(1)].map((c) => c + c).join('') : hex
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(full.slice(i, i + 2), 16) / 255)
@@ -85,12 +85,17 @@ function saturation(hex: string): number {
   return max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1))
 }
 
+test('saturation() expands #rgb: a 3-digit red is coloured, a 3-digit grey is not', () => {
+  assert.ok(saturation('#f44') > MAX_GREY_SATURATION)
+  assert.ok(saturation('#eee') <= MAX_GREY_SATURATION)
+})
+
 test('only two colour tokens exist, by value, in every theme block', () => {
   const blocks = css.match(/(?::root[^{]*|@media[^{]*\{\s*:root[^{]*)\{[^}]*\}/g)!
   const coloured = new Set<string>()
   for (const blk of blocks) {
     for (const m of blk.matchAll(/(--[a-z0-9-]+)\s*:\s*(#(?:[0-9a-f]{6}|[0-9a-f]{3}))(?![0-9a-f])/gi)) {
-      if (saturation(m[2]) > THRESHOLD) coloured.add(m[1])
+      if (saturation(m[2]) > MAX_GREY_SATURATION) coloured.add(m[1])
     }
   }
   assert.deepEqual([...coloured].sort(), ['--danger', '--rec'])
@@ -143,22 +148,44 @@ test('the irreversible-action confirmation is the red text; the buttons are ordi
 // ponytail: сведение строковое и снимает только хвост (:псевдо, .класс без
 // пробела перед ним); состояние, записанное иначе ([disabled], :is(…)), не
 // поймается, усложнять, когда такое правило появится.
-// Шаги @keyframes (50%, from, to) не правила элемента: анимация pulse на
-// .mic.live мигает целой кнопкой, и это отдельный вопрос, не заливка в покое.
+// Сведение даёт три кандидата: сам селектор, селектор без псевдокласса и
+// селектор без последнего составного класса (.mic.busy -> .mic). Третий не
+// «лишний»: без него .mic.busy не находит базовое .mic.
+const bgSelectors = new Set(
+  ['background', 'background-color']
+    .flatMap((p) => findDeclarations(css, p))
+    .flatMap((d) => d.selector.split(',').map((s) => s.trim())),
+)
+function reduce(sel: string): string[] {
+  const noPseudo = sel.replace(/(?::{1,2}[\w-]+(?:\([^)]*\))?)+$/, '')
+  return [sel, noPseudo, noPseudo.replace(/(?<=[\w\]])\.[\w-]+$/, '')]
+}
+const hasBackground = (selector: string) =>
+  selector.split(',').some((s) => reduce(s.trim()).some((c) => bgSelectors.has(c)))
+
 test('no element with a background also sets opacity, in the same rule or a state rule', () => {
-  const bases = new Set(
-    ['background', 'background-color']
-      .flatMap((p) => findDeclarations(css, p))
-      .flatMap((d) => d.selector.split(',').map((s) => s.trim())),
-  )
+  // шаги @keyframes (50%, from, to) — не правила элемента, их проверяет тест ниже
   const isStep = (s: string) => /^(?:\d+%|from|to)$/.test(s)
-  const reduce = (sel: string): string[] => {
-    const noPseudo = sel.replace(/(?::{1,2}[\w-]+(?:\([^)]*\))?)+$/, '')
-    return [sel, noPseudo, noPseudo.replace(/(?<=[\w\]])\.[\w-]+$/, '')]
-  }
   const both = findDeclarations(css, 'opacity')
     .filter((d) => !isStep(d.selector))
-    .filter((d) => d.selector.split(',').some((s) => reduce(s.trim()).some((c) => bases.has(c))))
+    .filter((d) => hasBackground(d.selector))
     .map((d) => d.selector)
   assert.deepEqual(both, [])
+})
+
+// Анимация opacity на элементе с заливкой — та же полупрозрачная заливка, только
+// на часть цикла. Полноэкранные появления/уходы (mw-slide-*, mw-rise-in) ходят
+// по панелям, а не по залитым контролам, и под проверку не попадают: она смотрит,
+// кто именно использует @keyframes с opacity.
+test('no @keyframes that animates opacity is used by an element with a background', () => {
+  const animated = [...css.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)]
+    .filter((m) => /\bopacity\s*:/.test(m[2]))
+    .map((m) => m[1])
+  assert.ok(animated.length > 0, 'ни одной opacity-анимации: тест слеп или разбор сломан')
+  const users = ['animation', 'animation-name']
+    .flatMap((p) => findDeclarations(css, p))
+    .filter((d) => animated.some((n) => new RegExp(`(?<![\\w-])${n}(?![\\w-])`).test(d.value)))
+    .filter((d) => hasBackground(d.selector))
+    .map((d) => d.selector)
+  assert.deepEqual(users, [])
 })
