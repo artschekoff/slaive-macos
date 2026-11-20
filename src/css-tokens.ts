@@ -6,15 +6,17 @@
 
 // ponytail: разбор строковый, а не по грамматике CSS — хватает того, что
 // реально есть в styles.css (комментарии, @media, @keyframes, составные
-// селекторы); усложнять (PostCSS/css-tree), если появятся @layer-вложенность,
-// CSS-nesting с & или цвета в url()/кастомных свойствах, которые нужно ловить.
+// селекторы); усложнять (PostCSS/css-tree), если появится CSS-nesting с &,
+// @layer-вложенность или цвета, которые нужно искать внутри url().
 
 export type Declaration = { selector: string; prop: string; value: string }
 
-// Свойства, чьё значение может нести цвет. Кастомные свойства (--x) сюда
-// не входят намеренно: там токены и объявляются литералами.
+// Свойства, чьё значение может нести цвет. Кастомные свойства (--x) тоже
+// проверяются: на компонентном селекторе литерал в --x — тот же
+// незаконвертированный цвет. Блоки токенов (:root, [data-theme]), где цвета
+// объявляются литералами по замыслу, вызывающий исключает через ignore.
 const COLOR_PROPS = new RegExp(
-  '^(?:color|background|background-color|background-image' +
+  '^(?:--[\\w-]+|color|background|background-color|background-image' +
     '|border(?:-(?:top|right|bottom|left))?(?:-color)?' +
     '|outline|outline-color|box-shadow|text-shadow|filter' +
     '|fill|stroke|caret-color|accent-color|text-decoration-color' +
@@ -65,12 +67,41 @@ function stripCalls(value: string, fn: RegExp): string {
   return out
 }
 
+/** Содержимое скобок, открытых в позиции open (сам символ '(' там). */
+function callBody(value: string, open: number): string {
+  let depth = 0
+  for (let j = open; j < value.length; j++) {
+    if (value[j] === '(') depth++
+    else if (value[j] === ')' && --depth === 0) return value.slice(open + 1, j)
+  }
+  return value.slice(open + 1)
+}
+
+/** Запасные значения всех var(--x, fallback) — текст после первой верхней запятой. */
+function varFallbacks(value: string): string[] {
+  const out: string[] = []
+  for (const m of value.matchAll(/\bvar\(/gi)) {
+    const body = callBody(value, m.index + m[0].length - 1)
+    let depth = 0
+    for (let i = 0; i < body.length; i++) {
+      if (body[i] === '(') depth++
+      else if (body[i] === ')') depth--
+      else if (body[i] === ',' && depth === 0) {
+        out.push(body.slice(i + 1))
+        break
+      }
+    }
+  }
+  return out
+}
+
 function isColorLiteral(value: string): boolean {
-  // var(--red) и url(…red…) цвета не несут, а fallback в var(--x, #fff)
-  // всё равно литерал — его ловим отдельно ниже.
-  const fallback = /var\([^)]*,[^)]*\)/.test(value) && FUNCTIONAL.test(value)
+  // var(--red) и url(…red…) цвета не несут, но запасное значение в
+  // var(--x, red) — литерал, и проверяется тем же правилом, рекурсивно
+  // (внутри запасного может быть свой var(…, …)).
+  if (varFallbacks(value).some(isColorLiteral)) return true
   const bare = stripCalls(stripCalls(value, /\burl\(/i), /\bvar\(/i)
-  if (fallback || FUNCTIONAL.test(bare)) return true
+  if (FUNCTIONAL.test(bare)) return true
   const words = bare.match(/(?<![\w-])[a-z]+(?![\w-])/gi) ?? []
   return words.some((w) => NAMED_COLORS.has(w.toLowerCase()))
 }
