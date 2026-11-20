@@ -44,7 +44,7 @@ import {
   type ActionShortcutKey,
 } from './action-tree'
 import { formatBytes } from './format'
-import { THEME_PREFERENCES, THEME_CHANGED_EVENT, type ThemePreference } from './theme'
+import { applyTheme, THEME_PREFERENCES, THEME_CHANGED_EVENT, type ThemePreference } from './theme'
 import { reduceDownload, progressLabel, summarize, type Download } from './download-progress'
 
 // Границы ползунков. Второй источник правды рядом с Rust (audio.rs:
@@ -1224,9 +1224,12 @@ export function Settings() {
               const theme = e.target.value as ThemePreference
               patch({ theme })
               // Красим окна сразу, до Save: как и с прозрачностью, тему
-              // судят глазом. emit идёт во все окна, включая это, — у каждого
-              // слушатель в main.tsx. Окна не пересоздаются, так что без
-              // события остальные остались бы старой темы до перезапуска.
+              // судят глазом. Своё окно красим напрямую, а не только через
+              // событие: если emit откажет, то, где пользователь только что
+              // выбрал, перекраситься обязано. Остальные окна не
+              // пересоздаются, так что без события остались бы старой темы
+              // до перезапуска; слушатель у каждого в main.tsx.
+              applyTheme(document.documentElement, theme)
               emit(THEME_CHANGED_EVENT, theme).catch(() => {})
             }}
           >
