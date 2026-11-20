@@ -60,3 +60,37 @@ test('live numbers do not jitter', () => {
     assert.match(rule![0], /font-variant-numeric:\s*tabular-nums/, sel)
   }
 })
+
+test('only two colour tokens are ever used', () => {
+  const used = [...css.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1])
+  const colourish = used.filter((v) => /^--(rec|danger|green|yellow|warn|success|blue|accent)/.test(v))
+  assert.deepEqual([...new Set(colourish)].sort(), ['--danger', '--rec'])
+})
+
+test('no green and no yellow survive in the token blocks', () => {
+  const roots = css.match(/:root[^{]*\{[^}]*\}/g)!.join('\n')
+  assert.doesNotMatch(roots, /#30d158|#ffd60a|#ffb454|#0a84ff/i)
+})
+
+test('colour never fills a surface: --rec and --danger are never a background', () => {
+  const fills = ['background', 'background-color'].flatMap((p) => findDeclarations(css, p))
+  const coloured = fills.filter((d) => /var\(--(rec|danger)\)/.test(d.value))
+  // единственное исключение §8 — бейдж ON AIR
+  assert.deepEqual(coloured.map((d) => d.selector), ['.overlay .onair.rec'])
+})
+
+test('a success or warning is never coloured', () => {
+  for (const sel of ['.ok', '.warn', '.setup-row.ok .setup-mark']) {
+    const rule = css.match(new RegExp(`${sel.replace(/\./g, '\\.')}\\s*\\{[^}]*\\}`))
+    assert.ok(rule, `нет правила ${sel}`)
+    assert.match(rule![0], /color:\s*var\(--ink-2\)/, sel)
+  }
+})
+
+test('the irreversible-action confirmation is the red text; the buttons are ordinary', () => {
+  const rule = css.match(/\.modal-text-danger\s*\{[^}]*\}/)
+  assert.ok(rule, 'нет правила .modal-text-danger')
+  assert.match(rule![0], /color:\s*var\(--danger\)/)
+  const clear = css.match(/button\.mw-history-clear\s*\{[^}]*\}/)![0]
+  assert.doesNotMatch(clear, /--danger|--rec/)
+})

@@ -85,8 +85,13 @@ export function SetupWindow() {
       </p>
       {checks?.map((c) => (
         <div key={c.id} className={`setup-row${c.ok ? ' ok' : c.required ? ' fail' : ''}`}>
-          <span className="setup-mark" aria-hidden="true">
-            {c.ok ? '✓' : c.required ? '✕' : '—'}
+          {/* Знак — не только картинка: у него есть слово для чтения с экрана. */}
+          <span
+            className="setup-mark"
+            role="img"
+            aria-label={c.ok ? 'Done' : c.required ? 'Needs attention' : 'Optional'}
+          >
+            {c.ok ? '✓' : c.required ? '!' : '—'}
           </span>
           <div className="setup-text">
             <div className="setup-title">{c.title}</div>

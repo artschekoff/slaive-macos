@@ -340,13 +340,14 @@ export function HistoryView({
       )}
 
       {/* Очистка спрашивает подтверждение: она безвозвратна и, в отличие от
-          модели, заново не скачивается. Тот же модальный слой, что у «нет
+          модели, заново не скачивается. Красным (§8 гайда) становится текст
+          подтверждения, а не кнопки: здесь отказаться ещё можно. Тот же модальный слой, что у «нет
           права на вставку» (.modal-* в styles.css) — материал общий, свой
           здесь только текст. */}
       {confirmingClear && (
         <div className="modal-backdrop" role="presentation">
           <div className="modal" role="dialog" aria-modal="true" aria-label="Clear history">
-            <p className="modal-text">
+            <p className="modal-text modal-text-danger">
               Delete all {count} {count === 1 ? 'transcript' : 'transcripts'}? They are only stored
               on this Mac and there is no way to get them back.
             </p>
