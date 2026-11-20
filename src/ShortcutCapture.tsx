@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Err } from './StateText'
 import { displayShortcut, hasModifier, parseKeyEvent } from './shortcut'
 
 // «Запись хоткея нажатием» — общий компонент для трёх полей настроек:
@@ -82,7 +83,7 @@ export function ShortcutCapture({
       >
         {capturing ? 'Press any key combination…' : displayShortcut(value)}
       </button>
-      {error && <span className="err">{error}</span>}
+      {error && <Err>{error}</Err>}
     </>
   )
 }

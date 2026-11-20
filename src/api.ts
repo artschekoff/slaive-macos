@@ -3,6 +3,7 @@ import type { AiSettings } from './ai.ts'
 import type { AppRole, DictorRole } from './dictor-roles.ts'
 import type { SmartReplace } from './smart-replace.ts'
 import type { RecentAction } from './recent-actions.ts'
+import type { ThemePreference } from './theme.ts'
 
 export type Settings = {
   hotkey: string
@@ -10,6 +11,8 @@ export type Settings = {
   captureHotkey: string
   modelPath: string | null
   language: 'auto' | 'ru' | 'en'
+  /** Тема окон: 'system' — как в macOS (по умолчанию), иначе явный выбор. */
+  theme: ThemePreference
   /** Optional VAD model path. `null` means VAD is off — transcription still works. */
   vadModelPath: string | null
   /** Window-level shortcut (see shortcut.ts format) that pastes the transcript

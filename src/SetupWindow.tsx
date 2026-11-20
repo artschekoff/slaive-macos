@@ -5,9 +5,9 @@
 // — окно только рисует список и перечитывает его.
 //
 // Два режима одного окна: пока онбординг не завершён (report.initial),
-// позеленевший чек-лист сменяется поздравлением с кнопкой OK — она пишет
-// маркер на диск, и с этого момента окно навсегда становится обычной
-// диагностикой без поздравлений (см. setup_mark_complete в commands.rs).
+// пройденный чек-лист (у всех строк знак ✓) сменяется поздравлением с кнопкой
+// OK — она пишет маркер на диск, и с этого момента окно навсегда становится
+// обычной диагностикой без поздравлений (см. setup_mark_complete в commands.rs).
 import { useEffect, useRef, useState } from 'react'
 import { hideSetupWindow, resolveSetup, setupMarkComplete, setupReport, type SetupReport } from './api'
 
@@ -32,7 +32,8 @@ export function SetupWindow() {
   useEffect(() => {
     refresh()
     // Статусы обновляются сами: пользователь выдаёт право в System
-    // Settings и просто видит, как строка зеленеет, — никакого Re-check.
+    // Settings и просто видит, как знак строки меняется на ✓, — никакого
+    // Re-check.
     // Опрос только пока окно видимо: спрятанное (крестик прячет, не
     // закрывает — см. main.rs) не должно дёргать osascript-пробу вечно.
     const id = setInterval(() => {
@@ -44,8 +45,8 @@ export function SetupWindow() {
   const checks = report?.checks ?? null
   const allRequiredOk = checks?.every((c) => c.ok || !c.required) ?? false
 
-  // Окно открыла автоматика старта (что-то было красным), онбординг давно
-  // пройден, и всё дозеленело — держать окно больше незачем, прячемся
+  // Окно открыла автоматика старта (что-то было помечено ✕), онбординг давно
+  // пройден, и всё обязательное сошлось — держать окно больше незачем, прячемся
   // сами. Окно из трея (autoOpened=false) не прячется: человек пришёл
   // смотреть. Первичная настройка (initial) вместо этого показывает
   // поздравление ниже.
@@ -55,7 +56,7 @@ export function SetupWindow() {
     }
   }, [report, allRequiredOk])
 
-  // Онбординг дозрел: всё обязательное зелёное и маркер ещё не записан.
+  // Онбординг дозрел: всё обязательное помечено ✓ и маркер ещё не записан.
   if (report && report.initial && allRequiredOk) {
     return (
       <div className="settings chassis chassis-flush setup setup-done">
@@ -85,7 +86,12 @@ export function SetupWindow() {
       </p>
       {checks?.map((c) => (
         <div key={c.id} className={`setup-row${c.ok ? ' ok' : c.required ? ' fail' : ''}`}>
-          <span className="setup-mark" aria-hidden="true">
+          {/* Знак — не только картинка: у него есть слово для чтения с экрана. */}
+          <span
+            className="setup-mark"
+            role="img"
+            aria-label={c.ok ? 'Done' : c.required ? 'Needs attention' : 'Optional'}
+          >
             {c.ok ? '✓' : c.required ? '✕' : '—'}
           </span>
           <div className="setup-text">

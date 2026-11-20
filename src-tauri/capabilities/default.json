@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Права для окон overlay, settings и main",
-  "windows": ["overlay", "settings", "main"],
+  "description": "Права для окон overlay, settings, main и setup",
+  "windows": ["overlay", "settings", "main", "setup"],
   "permissions": [
     "core:default",
     "core:window:allow-hide",

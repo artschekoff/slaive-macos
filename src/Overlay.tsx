@@ -56,7 +56,6 @@ import {
 import { parseLanguageList } from './action-tree'
 import { applySmartReplaces, type SmartReplace } from './smart-replace'
 import { formatJournalEntry } from './journal'
-import micIcon from './assets/mic.png'
 
 type Phase = 'idle' | 'recording' | 'transcribing' | 'ready' | 'error'
 
@@ -1006,10 +1005,11 @@ export function Overlay() {
   }, [])
 
   // Голос в кадре: 0 — тишина/не пишем, 1..3 — ступени громкости. По нему
-  // микрофон слегка «дышит» масштабом, а бейдж ON AIR загорается красным.
-  // Вне записи — всегда 0: горящий бейдж при молчащем микрофоне врал бы, а
-  // неподвижная иконка во время речи — вторая диагностика к дорожке
-  // (микрофон не слышит).
+  // микрофон слегка «дышит» масштабом — и только он: бейдж ON AIR голос не
+  // отслеживает, он горит всю запись и говорит одно, «вас записывают» (см.
+  // разметку ниже). Речь несут масштаб микрофона и дорожка уровня: пока они
+  // неподвижны во время речи, видно, что микрофон не слышит.
+  // Вне записи — всегда 0: дышать нечему, записи нет.
   // Берём максимум за последние 4 замера (~200 мс), а не последний: замеры
   // идут 20 раз в секунду, и по одному отсчёту анимация дёргалась бы между
   // кадрами на каждом слоге. Шкала та же, что у столбиков дорожки (0..100).
@@ -1017,7 +1017,6 @@ export function Overlay() {
     phase === 'recording' && levels.length > 0
       ? Math.min(3, Math.max(0, Math.floor(Math.max(...levels.slice(-4)) / 25)))
       : 0
-  const speaking = voiceLevel > 0
 
   const toggleMic = () => {
     // Во время расшифровки микрофон неактивен: предыдущая запись ещё
@@ -1686,19 +1685,33 @@ export function Overlay() {
           {/* Иконка «дышит» масштабом по громкости — та же шкала 0..3, что
               раньше раскрывала рот роботу. transition на .mic-icon сглаживает
               шаги между замерами. */}
-          <img
+          <svg
             className="mic-icon"
-            src={micIcon}
-            alt=""
-            draggable={false}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.7}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            focusable="false"
             style={{ transform: `scale(${1 + voiceLevel * 0.06})` }}
-          />
+          >
+            <rect x="9" y="3" width="6" height="11" rx="3" />
+            <path d="M5.5 11a6.5 6.5 0 0 0 13 0" />
+            <path d="M12 17.5V21" />
+          </svg>
         </div>
-        {/* ON AIR — горит красным только пока в записи слышен голос; в
-            тишине и вне записи бейдж гаснет до нейтрального. Это индикатор
-            «меня сейчас слышно», а не «идёт запись» — про запись говорят
-            красная кнопка и статус. */}
-        <span className={`onair${speaking ? ' live' : ''}`} data-tauri-drag-region>
+        {/* ON AIR — сплошная --rec всю запись (.rec): человек обязан видеть
+            без чтения, что его пишут, в том числе в паузе между фразами.
+            Вне записи он нейтральный; речь бейдж не различает — её показывают
+            масштаб микрофона и дорожка уровня.
+            Кнопка микрофона красным больше не красится — цвет несёт только
+            этот бейдж. */}
+        <span
+          className={`onair${phase === 'recording' ? ' rec' : ''}`}
+          data-tauri-drag-region
+        >
           ON AIR
         </span>
         {/* Строка статуса — тоже мёртвый текст: пусть тянет окно (см. корень). */}
@@ -2004,6 +2017,7 @@ export function Overlay() {
           <div className="modal" role="dialog" aria-modal="true" aria-label="Permission required">
             <p className="modal-text">{error}</p>
             <div className="modal-actions">
+              <button onClick={() => setPermissionPane(null)}>Close</button>
               <button
                 className="primary"
                 onClick={() => {
@@ -2013,7 +2027,6 @@ export function Overlay() {
               >
                 Open Settings
               </button>
-              <button onClick={() => setPermissionPane(null)}>Close</button>
             </div>
           </div>
         </div>
@@ -2033,6 +2046,7 @@ export function Overlay() {
               manually, or turn on Accessibility access below to make Paste work directly.
             </p>
             <div className="modal-actions">
+              <button onClick={() => setShowAccessModal(false)}>Close</button>
               <button
                 className="primary"
                 onClick={() => {
@@ -2042,7 +2056,6 @@ export function Overlay() {
               >
                 Open Settings
               </button>
-              <button onClick={() => setShowAccessModal(false)}>Close</button>
             </div>
           </div>
         </div>

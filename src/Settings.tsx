@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { listen } from '@tauri-apps/api/event'
+import { listen, emit } from '@tauri-apps/api/event'
 import { getVersion } from '@tauri-apps/api/app'
 import { ShortcutCapture } from './ShortcutCapture'
 import { DictionaryField } from './DictionaryField'
@@ -44,6 +44,8 @@ import {
   type ActionShortcutKey,
 } from './action-tree'
 import { formatBytes } from './format'
+import { Ok, Warn, Err } from './StateText'
+import { applyTheme, THEME_PREFERENCES, THEME_CHANGED_EVENT, type ThemePreference } from './theme'
 import { reduceDownload, progressLabel, summarize, type Download } from './download-progress'
 
 // Границы ползунков. Второй источник правды рядом с Rust (audio.rs:
@@ -82,6 +84,12 @@ const ACTION_MODIFIER_ERROR =
 const FOLLOW_MODIFIER_ERROR =
   'Follow needs at least one modifier. The panel catches this combination before the text field ' +
   'does, so a bare key would stop reaching the editor at all.'
+
+const THEME_LABELS: Record<ThemePreference, string> = {
+  system: 'System',
+  light: 'Light',
+  dark: 'Dark',
+}
 
 export function Settings() {
   const [s, setS] = useState<S | null>(null)
@@ -545,12 +553,12 @@ export function Settings() {
         appears after Refresh; the choice applies to the next recording, never to one in progress.
       </p>
       {savedDeviceMissing && (
-        <span className="err">
+        <Warn>
           "{savedDeviceMissing}" isn't connected right now. Recordings use the system default
           microphone until it comes back.
-        </span>
+        </Warn>
       )}
-      {deviceError && <span className="err">{deviceError}</span>}
+      {deviceError && <Err>{deviceError}</Err>}
 
       <label className="check-row">
         <input
@@ -661,7 +669,7 @@ export function Settings() {
         here too.
       </p>
       <div className="model-list">{catalog?.models.map(modelRow)}</div>
-      {modelError && <span className="err">{modelError}</span>}
+      {modelError && <Err>{modelError}</Err>}
 
       <h2>Voice activity detection</h2>
       <div className="model-row">
@@ -682,7 +690,7 @@ export function Settings() {
           </button>
         </div>
       </div>
-      {vadError && <span className="err">{vadError}</span>}
+      {vadError && <Err>{vadError}</Err>}
 
       <p className="hint disk-usage">
         Models take up <strong>{formatBytes(catalog?.diskBytes ?? 0)}</strong> in{' '}
@@ -753,19 +761,24 @@ export function Settings() {
           переполнении: «сколько осталось» нужно знать ДО того, как дописал
           лишнее, а не после. Число — не оценка: его считает токенизатор самой
           модели (см. count_prompt_tokens). */}
-      <p className={`hint dictionary-budget${dictionaryOverBudget || budgetError ? ' err' : ''}`}>
-        {budgetError
-          ? budgetError
-          : budget === null
-            ? 'Prompt budget: counting…'
-            : budget.tokens === null
-              ? 'Prompt budget: needs a model — the count comes from the tokenizer of the model ' +
-                'you transcribe with. Download one in Models.'
-              : dictionaryOverBudget
-                ? `Over the prompt budget: ${budget.tokens} of ${budget.max} tokens. ` +
-                  'Whisper cuts the prompt down to size from the top of the list, without saying ' +
-                  'so — the terms written first would stop being suggested. Shorten the list.'
-                : `Prompt budget: ${budget.tokens} of ${budget.max} tokens used.`}
+      <p className="hint dictionary-budget">
+        {budgetError ? (
+          <Err>{budgetError}</Err>
+        ) : budget === null ? (
+          'Prompt budget: counting…'
+        ) : budget.tokens === null ? (
+          'Prompt budget: needs a model — the count comes from the tokenizer of the model ' +
+          'you transcribe with. Download one in Models.'
+        ) : dictionaryOverBudget ? (
+          // Молчаливая обрезка — предупреждение, не ошибка: приложение работает.
+          <Warn>
+            Over the prompt budget: {budget.tokens} of {budget.max} tokens. Whisper cuts the
+            prompt down to size from the top of the list, without saying so — the terms written
+            first would stop being suggested. Shorten the list.
+          </Warn>
+        ) : (
+          `Prompt budget: ${budget.tokens} of ${budget.max} tokens used.`
+        )}
       </p>
 
       {/* Smart Replace — здесь, а не в AI: замены локальные, без сети (см.
@@ -820,9 +833,7 @@ export function Settings() {
         />
       </label>
       {s.hotkeyOk === false && (
-        <span className="err">
-          The saved hotkey isn't active right now. Set a new one and save to fix it.
-        </span>
+        <Err>The saved hotkey isn't active right now. Set a new one and save to fix it.</Err>
       )}
       <p className="hint">
         Hold this combination to record. The default <code>Cmd + T</code> is "New Tab" in most apps
@@ -1041,7 +1052,7 @@ export function Settings() {
         />
       </label>
       {s.aiKeySet[s.ai.provider] ? (
-        <span className="ok">Key saved</span>
+        <Ok>Key saved</Ok>
       ) : (
         <span className="hint">No key saved for this provider yet.</span>
       )}
@@ -1069,8 +1080,8 @@ export function Settings() {
           {aiTestBusy ? 'Testing…' : 'Test connection'}
         </button>
       </div>
-      {aiTestResult && <span className="ok">{aiTestResult}</span>}
-      {aiTestError && <span className="err">{aiTestError}</span>}
+      {aiTestResult && <Ok>{aiTestResult}</Ok>}
+      {aiTestError && <Err>{aiTestError}</Err>}
 
       {/* Языки перевода — в разделе AI, а не в Recognition: там язык ВХОДА
           для whisper, и две разные настройки с одинаковым словом «язык» в
@@ -1209,6 +1220,32 @@ export function Settings() {
   const appearanceSection = (
     <>
       <label>
+        Theme
+        <div className="row-with-button">
+          <select
+            value={s.theme}
+            onChange={(e) => {
+              const theme = e.target.value as ThemePreference
+              patch({ theme })
+              // Красим окна сразу, до Save: как и с прозрачностью, тему
+              // судят глазом. Своё окно красим напрямую, а не только через
+              // событие: если emit откажет, то, где пользователь только что
+              // выбрал, перекраситься обязано. Остальные окна не
+              // пересоздаются, так что без события остались бы старой темы
+              // до перезапуска; слушатель у каждого в main.tsx.
+              applyTheme(document.documentElement, theme)
+              emit(THEME_CHANGED_EVENT, theme).catch(() => {})
+            }}
+          >
+            {THEME_PREFERENCES.map((t) => (
+              <option key={t} value={t}>
+                {THEME_LABELS[t]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </label>
+      <label>
         Window opacity
         <div className="slider-row">
           <input
@@ -1240,8 +1277,8 @@ export function Settings() {
       <p className="hint">
         It stops at 50% on purpose. Below that, text stops reading against a busy wallpaper and the
         level track in the panel stops telling a denied microphone apart from a quiet room — which
-        is the one thing that track is there for. At 100% the panel still shows a little of what's
-        behind it: its case is translucent by design, and that isn't this setting's doing.
+        is the one thing that track is there for. At 100% nothing shows through at all: the panel's
+        case is opaque by design, so this setting is the only thing that makes it see-through.
       </p>
     </>
   )
@@ -1290,7 +1327,7 @@ export function Settings() {
               </button>
             </div>
           </label>
-          {licenseError && <p className="hint err">{licenseError}</p>}
+          {licenseError && <p className="hint"><Err>{licenseError}</Err></p>}
         </>
       )}
     </>
@@ -1363,8 +1400,8 @@ export function Settings() {
           <button className="primary" type="button" onClick={onSave}>
             Save
           </button>
-          {saved && <span className="ok">Saved</span>}
-          {saveError && <span className="err">{saveError}</span>}
+          {saved && <Ok>Saved</Ok>}
+          {saveError && <Err>{saveError}</Err>}
           {version && <span className="settings-version">Slaive {version}</span>}
         </footer>
       </div>
