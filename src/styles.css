@@ -1,5 +1,39 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* Inter лежит файлами рядом (src/fonts, лицензия SIL OFL): сеть приложению
+   разрешена только до huggingface.co, а системный шрифт на разных macOS
+   выглядит по-разному. Файлы Google Fonts — вариативные: один файл на
+   диапазон символов закрывает все веса, поэтому три правила шрифта — это три
+   набора символов, а не три веса. Кириллица и латиница грузятся только когда
+   в тексте встретился символ из диапазона (unicode-range).
+   ponytail: нет cyrillic-ext, greek и vietnamese — интерфейс русский, а
+   латиница с расширением покрывает имена; добавлять, если появится язык
+   перевода с этими письменностями в интерфейсе. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("./fonts/inter-cyrillic.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("./fonts/inter-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("./fonts/inter-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* ===== Токены оформления =====
    Единственное место, где живут цвета, тени, радиусы, шаг и движение; всё
    остальное в файле ссылается на них через var(). Спецификация — §2 и §9
@@ -22,6 +56,7 @@
    и var(--…) тут не помогает: до системной отрисовки токены не доходят.
    Поэтому объявление дублируется во всех трёх блоках вместе со значениями. */
 :root {
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   color-scheme: light;
 
   --bg: #ffffff;
@@ -142,7 +177,7 @@
    прозрачные и без рамы, фон рисует корпус (.chassis, см. ниже) — тема
    доходит до него переменной --bg, а не через body. */
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-family: var(--font-ui);
   font-size: 13px;
   line-height: 1.45;
   color: var(--ink);
@@ -449,15 +484,14 @@ body {
 
 /* Многострочное поле настроек (теперь это только список языков перевода —
    словарь терминов стал редактором, см. .dictionary-editor ниже; класс
-   оставлен прежним, потому что вид поля тот же). Моноширинный: это список
-   слов, а не проза, и вертикальное выравнивание помогает увидеть опечатку.
+   оставлен прежним, потому что вид поля тот же). Это список
+   слов, а не проза.
    Тянется только по вертикали — по горизонтали ему расти некуда, панель
    фиксированной ширины. */
 .settings textarea.dictionary {
   resize: vertical;
   min-height: 84px;
   line-height: 1.45;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 /* Поле словаря — тот же .transcript-field, что в панели и главном окне (см.
@@ -479,14 +513,6 @@ body {
    заводить такого размера, что десяти строк не хватает. */
 .dictionary-editor {
   height: 220px;
-}
-
-/* Моноширинный шрифт — как у прежней textarea и по той же причине: это
-   список терминов, а не проза. Перебивает font-family: inherit, который
-   .transcript-field .cm-scroller берёт у окна (там это нужно транскрипту —
-   он-то как раз проза). */
-.dictionary-editor .cm-scroller {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 /* Счётчик бюджета подсказки. Обычная подсказка, пока места хватает; при
@@ -806,9 +832,8 @@ button.primary {
 }
 .settings select option:disabled { color: var(--ink-3); }
 /* Хост, на который уйдут запросы — видимость обращения к сети, а не
-   абстрактное «ИИ» (см. бриф). Моноширинный, чтобы длинный URL не прыгал. */
+   абстрактное «ИИ» (см. бриф). */
 .ai-host {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
   color: var(--ink-2);
   background: var(--fill);
