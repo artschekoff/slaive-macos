@@ -833,6 +833,17 @@ button.primary {
   box-shadow: var(--shadow-window);
 }
 
+/* Панели тень рисует macOS, а не CSS (`shadow: true` в tauri.conf.json):
+   окно ровно по размеру корпуса, и CSS-тень резалась его границей — наружу
+   она не выходила вовсе, а в четырёх выемках за скруглёнными углами
+   оставалась серым клином. Системная тень берёт форму с непрозрачных
+   пикселей, то есть со скруглённой пластины, и ложится снаружи окна, как у
+   любого окна рядом. Для карточек внутри панели --shadow-window по-прежнему
+   уместна (.modal-card), снимается только с корпуса. */
+.overlay.chassis {
+  box-shadow: none;
+}
+
 /* Часть 2 брифа: панель больше не height: 100vh — раньше это было прямой
    петлёй обратной связи (окно ОС меняет высоту → 100vh меняет высоту
    .overlay → эффект ResizeObserver в Overlay.tsx видит "новый" размер и
@@ -2342,21 +2353,15 @@ button.primary {
    --ink, плейсхолдер --ink-2, без рамки. Фокус — --line-strong внутренней
    тенью, как у .transcript-field, а не системным кольцом. Выключенное гаснет
    цветом текста, а не opacity: полупрозрачная заливка запрещена (§1). */
-.mw-prompt-input {
-  background: var(--fill);
-  border: none;
+/* Поле запроса Ask AI — редактор с Vim (PromptField.tsx) на базе
+   .transcript-field, но радиус однострочного поля (§5 гайда) и потолок в
+   несколько строк: запрос — короткая фраза, а не транскрипт. Отключённое
+   (нет текста, к которому задавать вопрос) — текст --ink-3, как у input. */
+.mw-prompt-field {
   border-radius: var(--r-field);
-  padding: 8px 11px;
-  font-size: 13px;
-  font-family: inherit;
-  color: var(--ink);
+  max-height: 120px;
 }
-.mw-prompt-input::placeholder { color: var(--ink-2); }
-.mw-prompt-input:focus {
-  outline: none;
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-.mw-prompt-input:disabled { color: var(--ink-3); }
+.mw-prompt-field.is-disabled .cm-content { color: var(--ink-3); }
 
 .mw-pending-label {
   font-size: 12px;

@@ -1212,6 +1212,15 @@ pub fn hotkey_pressed(app: &AppHandle) {
             *slot = next_source_pid(*slot, frontmost, own_pid);
             *slot
         };
+        // Впереди сам Slaive с главным окном в фокусе — диктуют в него (поле
+        // Ask AI или текст), а не в приложение-источник из прошлой сессии.
+        // show_overlay ниже фокус не трогает, так что проверка честная.
+        let main_focused = frontmost == Some(own_pid)
+            && app
+                .get_webview_window("main")
+                .map(|w| w.is_focused().unwrap_or(false))
+                .unwrap_or(false);
+        *app.state::<AppState>().dictate_into_main.lock().unwrap() = main_focused;
 
         // Разрешение имени/иконки приложения-источника — три форка system-
         // инструментов (ps, PlistBuddy, при наличии иконки ещё и sips) — на
@@ -2274,6 +2283,22 @@ pub enum PasteFormat {
 
 #[tauri::command]
 pub fn paste_text(app: AppHandle, text: String, format: Option<PasteFormat>) -> Result<(), String> {
+    // Запись шла при главном окне в фокусе (см. hotkey_pressed): текст уходит
+    // в него напрямую, без буфера обмена и Cmd+V. Формат не нужен — главное
+    // окно само знает, в какое поле класть.
+    if *app.state::<AppState>().dictate_into_main.lock().unwrap() {
+        app.emit_to("main", "dictation:text", text).map_err(|e| e.to_string())?;
+        // Не hide_overlay: та вернула бы фокус приложению-источнику, а он
+        // нужен главному окну.
+        if let Some(w) = app.get_webview_window("overlay") {
+            let _ = w.hide();
+        }
+        *app.state::<AppState>().overlay_took_focus.lock().unwrap() = false;
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.set_focus();
+        }
+        return Ok(());
+    }
     // Тот же вход к буферу обмена, что и у захвата, и по той же причине:
     // вставка кладёт в буфер свой текст, а идущий захват как раз опрашивает
     // счётчик изменений. Столкнувшись, они ломают друг друга насквозь —

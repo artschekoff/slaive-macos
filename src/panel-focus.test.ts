@@ -38,8 +38,8 @@ test('the Ask AI prompt ref belongs to the live level panel too', () => {
   // Та же беда и тот же исход: без флага снимок формы Ask AI уносил бы с
   // собой привязку поля ввода, и после возврата из формы фокус в неё уже не
   // вернулся бы.
-  assert.match(source, /ref=\{live \? promptInputRef : null\}/)
-  assert.doesNotMatch(source, /ref=\{promptInputRef\}/)
+  assert.match(source, /viewRef=\{live \? promptViewRef : \{ current: null \}\}/)
+  assert.doesNotMatch(source, /viewRef=\{promptViewRef\}/)
 })
 
 test('the outgoing panel is rendered from the ref-less snapshot', () => {

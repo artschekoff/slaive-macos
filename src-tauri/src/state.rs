@@ -54,6 +54,12 @@ pub struct AppState {
     /// Вместе с видимостью окна overlay это и есть правило дозаписи (см.
     /// `begin_recording`).
     pub overlay_has_text: Mutex<bool>,
+    /// Хоткей нажали, когда впереди было главное окно Slaive: Paste из панели
+    /// тогда не стучит Cmd+V в чужое приложение (`prev_app_pid` в этот момент
+    /// нарочно не трогается, см. `next_source_pid`), а отдаёт текст главному
+    /// окну событием `dictation:text` — в поле Ask AI или в текст. Решается
+    /// в `hotkey_pressed`, читается в `paste_text`.
+    pub dictate_into_main: Mutex<bool>,
     /// Режим текущей записи: дозапись к уже накопленному (`true`) или новая
     /// запись с чистого листа (`false`). Решение принимается один раз в
     /// `begin_recording` и живёт до `end_recording`, чтобы текст, PCM и
@@ -87,6 +93,7 @@ impl AppState {
             level_emitter_stop: Mutex::new(None),
             overlay_took_focus: Mutex::new(false),
             overlay_has_text: Mutex::new(false),
+            dictate_into_main: Mutex::new(false),
             appending: Mutex::new(false),
             last_peak: Mutex::new(None),
             ai_cancel: Arc::new(tokio::sync::Notify::new()),

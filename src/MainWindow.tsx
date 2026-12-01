@@ -4,11 +4,14 @@ import type { EditorView } from '@codemirror/view'
 import {
   createTranscriptEditor,
   resetEditorContent,
+  appendTranscript,
+  enterInsertMode,
   watchVimMode,
   hasPendingVimOperator,
   type VimMode,
 } from './transcript-editor'
 import { arrowsControlList } from './arrow-routing'
+import { PromptField } from './PromptField'
 import { iconForNode, iconForRecent, SubmenuArrow } from './action-icons'
 import {
   rootMenuState,
@@ -252,7 +255,12 @@ export function MainWindow() {
   // ровно на этой одной ветке (у остальных пунктов корня либо запускается
   // действие сразу, либо открывается точно такой же список — подменю
   // Translate).
-  const promptInputRef = useRef<HTMLInputElement | null>(null)
+  const promptViewRef = useRef<EditorView | null>(null)
+  // Режим Vim поля запроса и какой из двух редакторов трогали последним:
+  // бейдж в полосе под текстом один на окно и показывает режим того поля,
+  // где сейчас работают.
+  const [promptVimMode, setPromptVimMode] = useState<VimMode>('insert')
+  const [activeEditor, setActiveEditor] = useState<'main' | 'prompt'>('main')
   // Панель Accept/Cancel/Working — третье и последнее место фокус-цикла
   // окна: пока она на экране, списка нет вовсе, и без неё фокус оставался в
   // <body> (см. nextFocusTarget в panel-focus.ts — там же довод, почему
@@ -454,6 +462,29 @@ export function MainWindow() {
       // показанного текста, тем же путём, что и панель. Язык не выбран —
       // translateCaptured выходит сразу, без сети.
       translateCaptured()
+    })
+    return () => {
+      un.then((f) => f())
+    }
+  }, [])
+
+  // Надиктованное при главном окне в фокусе (см. dictate_into_main в Rust):
+  // панель отдаёт текст сюда вместо Cmd+V в чужое приложение. Открыто поле
+  // Ask AI — дописываем в него и оставляем в INSERT, чтобы продолжать
+  // печатать; иначе — в текст, как обычная дозапись.
+  useEffect(() => {
+    const un = listen<string>('dictation:text', (e) => {
+      const prompt = promptViewRef.current
+      if (prompt) {
+        appendTranscript(prompt, e.payload)
+        enterInsertMode(prompt)
+        prompt.focus()
+        return
+      }
+      const view = viewRef.current
+      if (!view) return
+      appendTranscript(view, e.payload)
+      view.focus()
     })
     return () => {
       un.then((f) => f())
@@ -767,6 +798,7 @@ export function MainWindow() {
 
   const level = currentLevel(menuState)
   const showingPrompt = menuState.prompt !== null
+  const shownVimMode = showingPrompt && activeEditor === 'prompt' ? promptVimMode : vimMode
   const atRoot = isRoot(menuState)
 
   // Состав столбца: быстрые действия (только в корне) и пункты уровня — ОДИН
@@ -830,7 +862,9 @@ export function MainWindow() {
   // навешен один раз. Устаревшего замыкания при этом не бывает по построению.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const editorFocused = viewRef.current?.hasFocus ?? false
+      const promptFocused = promptViewRef.current?.hasFocus ?? false
+      const editorFocused = (viewRef.current?.hasFocus ?? false) || promptFocused
+      const focusedMode = promptFocused ? promptVimMode : vimMode
 
       if (e.key === 'Escape') {
         // Слой права не должен быть ловушкой — тот же приём, что в оверлее:
@@ -840,7 +874,7 @@ export function MainWindow() {
           setShowAccessModal(false)
           return
         }
-        if (editorFocused && vimMode === 'insert') return // выход в normal — не наше дело
+        if (editorFocused && focusedMode === 'insert') return // выход в normal — не наше дело
         // История — такой же «слой поверх окна», как уровень меню: Escape
         // выводит из неё туда же, куда полоса ← над сеткой.
         if (showHistory) {
@@ -1112,25 +1146,23 @@ export function MainWindow() {
   // нечем и незачем.
   const renderIdlePanel = (live: boolean): ReactNode => showingPrompt ? (
     <>
-      <input
-        ref={live ? promptInputRef : null}
-        // Tab-стоп — только у живой панели (panelTabStop): поле ввода
-        // снимка иначе осталось бы остановкой Tab на те же 200мс.
-        tabIndex={panelTabStop(live)}
-        className="mw-prompt-input"
-        value={promptQuery}
+      {/* Поле запроса — тот же редактор с Vim, что и текст выше (PromptField).
+          Ref — только у живой панели, как и у списка ниже. */}
+      <PromptField
+        initialValue={promptQuery}
         placeholder={menuState.prompt!.placeholder}
         disabled={!hasText && !menuState.prompt!.worksOnEmpty}
-        onChange={(e) => setPromptQuery(e.target.value)}
+        onChange={setPromptQuery}
+        onSubmit={onPromptSubmit}
+        onModeChange={setPromptVimMode}
         onFocus={() => {
           menuHadFocusRef.current = true
+          setActiveEditor('prompt')
         }}
         onBlur={() => {
           menuHadFocusRef.current = false
         }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') onPromptSubmit()
-        }}
+        viewRef={live ? promptViewRef : { current: null }}
       />
       {/* Возврат из формы больше не стоит рядом с Send: он переехал в полосу
           над сеткой (.mw-trail ниже) вместе с возвратом из подменю — одно
@@ -1397,7 +1429,7 @@ export function MainWindow() {
         applyPanelRef.current?.focus()
         break
       case 'prompt':
-        promptInputRef.current?.focus()
+        promptViewRef.current?.focus()
         break
       case 'list':
         gridRef.current?.focus()
@@ -1582,7 +1614,11 @@ export function MainWindow() {
       </div>
 
       <div className="mw-editor-row">
-        <div className="transcript-field" ref={editorContainerRef} />
+        <div
+          className="transcript-field"
+          ref={editorContainerRef}
+          onFocusCapture={() => setActiveEditor('main')}
+        />
       </div>
 
       <div className="mw-menu" ref={menuRef}>
@@ -1666,7 +1702,9 @@ export function MainWindow() {
               </button>
             )
           )}
-          <span className={`vim-mode vim-mode-${vimMode} mw-vim-mode`}>{vimMode.toUpperCase()}</span>
+          <span className={`vim-mode vim-mode-${shownVimMode} mw-vim-mode`}>
+            {shownVimMode.toUpperCase()}
+          </span>
           {!showHistory && (
             <button
               type="button"
