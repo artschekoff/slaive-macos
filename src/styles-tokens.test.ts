@@ -5,33 +5,64 @@ import { findColorLiterals, findDeclarations } from './css-tokens.ts'
 
 const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
 
+// Имена, которыми пользуются все правила ниже (задачи 5–9 переведут их на
+// эти токены). Список — контракт слоя токенов, а не описание файла: убрать
+// имя отсюда значит сломать роль.
 const TOKENS = [
-  '--bg', '--bg-raised', '--bg-sunken',
-  '--fill', '--fill-hover', '--fill-active', '--fill-selected',
-  '--ink', '--ink-2', '--ink-3',
-  '--solid', '--solid-hover', '--solid-active', '--solid-ink',
-  '--line', '--line-strong', '--shadow-window', '--shadow-card',
-  '--rec', '--danger', '--scrim',
+  '--page', '--surface', '--surface-2', '--rim', '--rim-hot', '--gloss',
+  '--gloss-edge', '--drop', '--ink', '--ink-2', '--ink-3', '--line', '--ctl',
+  '--ctl-line', '--ctl-hover', '--accent', '--accent-2', '--accent-ink',
+  '--accent-soft', '--accent-soft-line', '--accent-text', '--rec', '--rec-soft',
+  '--rec-line', '--rec-text', '--ok-text', '--warn-text', '--pop', '--pop-line',
+  '--pop-drop',
 ]
 
-function block(re: RegExp): string {
-  const m = css.match(re)
-  assert.ok(m, `нет блока ${re}`)
-  return m![0]
+const LIGHT = ':root[data-theme="light"]'
+const DARK = ':root[data-theme="dark"]'
+const MEDIA = '@media (prefers-color-scheme: dark)'
+
+// Тело блока по началу его селектора, со вложенными скобками (media держит
+// :root внутри себя), поэтому регулярка [^}]* здесь не годится.
+function block(sel: string): string {
+  const at = css.indexOf(sel)
+  assert.ok(at >= 0, `нет блока ${sel}`)
+  const open = css.indexOf('{', at)
+  let depth = 0
+  for (let i = open; i < css.length; i++) {
+    if (css[i] === '{') depth++
+    else if (css[i] === '}' && --depth === 0) return css.slice(open + 1, i)
+  }
+  throw new Error(`блок ${sel} не закрыт`)
 }
 
-test('every colour token is defined in the light block', () => {
-  const light = block(/:root\s*\{[^}]*\}/)
-  for (const t of TOKENS) assert.match(light, new RegExp(`${t}\\s*:`), t)
+const tokenNames = (blk: string) =>
+  [...new Set([...blk.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))].sort()
+
+test('все три блока объявляют один и тот же набор имён', () => {
+  const dark = tokenNames(block(DARK))
+  assert.deepEqual(tokenNames(block(LIGHT)), dark)
+  assert.deepEqual(tokenNames(block(MEDIA)), dark)
 })
 
-test('every colour token is redefined in both dark blocks', () => {
-  const media = block(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{[\s\S]*?\n\}/)
-  const manual = block(/:root\[data-theme="dark"\]\s*\{[^}]*\}/)
-  for (const t of TOKENS) {
-    assert.match(media, new RegExp(`${t}\\s*:`), `${t} в media`)
-    assert.match(manual, new RegExp(`${t}\\s*:`), `${t} в data-theme`)
-  }
+test('набор имён покрывает контракт слоя токенов', () => {
+  const dark = tokenNames(block(DARK))
+  assert.deepEqual(TOKENS.filter((t) => !dark.includes(t)), [])
+})
+
+test('движок рисует своё по теме: color-scheme объявлена в каждом из трёх блоков', () => {
+  assert.match(block(LIGHT), /color-scheme:\s*light/)
+  assert.match(block(DARK), /color-scheme:\s*dark/)
+  assert.match(block(MEDIA), /color-scheme:\s*dark/)
+})
+
+test('системная тема следует за ОС, когда пользователь не выбрал вручную', () => {
+  assert.match(css, /@media \(prefers-color-scheme: dark\)[\s\S]*?:root:not\(\[data-theme="light"\]\)/)
+})
+
+// «Системная» снимает атрибут (theme.ts). Без этого светлая ОС оставалась бы
+// без единого токена: блок [data-theme="light"] к ней не применим.
+test('без атрибута data-theme светлая ОС получает светлые токены', () => {
+  assert.match(css, /:root:not\(\[data-theme\]\)\s*\{/)
 })
 
 // §9 называет этот инвариант дважды, а проверки у него не было: тест выше
@@ -45,32 +76,18 @@ test('every colour token is redefined in both dark blocks', () => {
 // инвариант §9 про значения, а не про строки; усложнять, если блоки начнут
 // расходиться порядком настолько, что их станет трудно читать рядом.
 function themeDecls(blk: string): string[] {
-  const body = blk.slice(blk.indexOf('{', blk.indexOf(':root')) + 1)
+  // тело media-блока — это вложенное правило, берём то, что внутри него
+  const body = blk.includes('{') ? blk.slice(blk.lastIndexOf('{') + 1) : blk
   return [...body.matchAll(/([-\w]+)\s*:\s*([^;]+);/g)]
     .map((m) => `${m[1]}: ${m[2].replace(/\s+/g, ' ').trim()}`)
     .sort()
 }
 
 test('both dark blocks declare the same values, not merely the same token names', () => {
-  const media = themeDecls(block(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{[\s\S]*?\n\}/))
-  const manual = themeDecls(block(/:root\[data-theme="dark"\]\s*\{[^}]*\}/))
+  const media = themeDecls(block(MEDIA))
+  const manual = themeDecls(block(DARK))
   assert.ok(media.length >= TOKENS.length, `разбор тёмного блока сломан: ${media.length}`)
   assert.deepEqual(media, manual)
-})
-
-test('the engine-drawn furniture gets a theme too: color-scheme in every block', () => {
-  assert.match(block(/:root\s*\{[^}]*\}/), /color-scheme:\s*light/)
-  for (const re of [
-    /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{[\s\S]*?\n\}/,
-    /:root\[data-theme="dark"\]\s*\{[^}]*\}/,
-  ]) {
-    assert.match(block(re), /color-scheme:\s*dark/, String(re))
-  }
-})
-
-test('the dark media block does not fight a manual light choice', () => {
-  const media = block(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{[\s\S]*?\n\}/)
-  assert.match(media, /:root:not\(\[data-theme="light"\]\)/)
 })
 
 // Список исключений здесь пуст и пополняться не должен: единственное, что
@@ -99,52 +116,19 @@ test('live numbers do not jitter', () => {
   }
 })
 
-// Цветным считается токен по значению, а не по имени: будущий --success или
-// --brand с любым названием всё равно попадёт сюда. Серая шкала слегка
-// подкрашена (--ink-2 — холодный серый), поэтому порог не нулевой.
-// Запас измерен: самый «цветной» из серых токенов — 0.083 (--ink и --solid
-// тёмной темы, #f2f2f4), а --rec и --danger сидят на 0.67–1.0. Порог 0.12 —
-// между ними; приглушённый фирменный оттенок (#6b7a99 ≈ 0.18, #5a6f8f ≈ 0.23)
-// уже его пробивает. Поднимать порог выше 0.15 нельзя: такие оттенки пройдут.
-// ponytail: читаются только #rgb и #rrggbb; rgb()/hsl()/#rrggbbaa в блоках
-// токенов не проверяются (сегодня их нет, кроме серых rgba для линий и теней),
-// усложнять, когда в токен попадёт цвет не в hex.
-const MAX_GREY_SATURATION = 0.12
-function saturation(hex: string): number {
-  const full = hex.length === 4 ? '#' + [...hex.slice(1)].map((c) => c + c).join('') : hex
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(full.slice(i, i + 2), 16) / 255)
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  const l = (max + min) / 2
-  return max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1))
-}
+// Тест «цветных токенов ровно два» и тест «нет зелёного и жёлтого» убраны:
+// «Холодная кромка» вводит синий акцент и полутона для ok/warn/rec как роли
+// (--accent*, --ok-text, --warn-text), и палитра из серого плюс красного больше
+// не инвариант. Что цвет не заливает поверхности вне ON AIR — проверяет тест
+// ниже, пока правила не переписаны (задачи 5–9).
 
-test('saturation() expands #rgb: a 3-digit red is coloured, a 3-digit grey is not', () => {
-  assert.ok(saturation('#f44') > MAX_GREY_SATURATION)
-  assert.ok(saturation('#eee') <= MAX_GREY_SATURATION)
-})
-
-test('only two colour tokens exist, by value, in every theme block', () => {
-  const blocks = css.match(/(?::root[^{]*|@media[^{]*\{\s*:root[^{]*)\{[^}]*\}/g)!
-  const coloured = new Set<string>()
-  for (const blk of blocks) {
-    for (const m of blk.matchAll(/(--[a-z0-9-]+)\s*:\s*(#(?:[0-9a-f]{6}|[0-9a-f]{3}))(?![0-9a-f])/gi)) {
-      if (saturation(m[2]) > MAX_GREY_SATURATION) coloured.add(m[1])
-    }
-  }
-  assert.deepEqual([...coloured].sort(), ['--danger', '--rec'])
-})
-
-test('every token the rules use is declared in :root', () => {
-  const light = block(/:root\s*\{[^}]*\}/)
-  const declared = new Set([...light.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
+// Правила используют токены, объявленные хоть в одном блоке: синонимы старых
+// имён лежат в :root, темы — в трёх блоках.
+test('every token the rules use is declared somewhere in the token layer', () => {
+  const layer = [block(':root {'), block(LIGHT), block(DARK)].join('\n')
+  const declared = new Set([...layer.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
   const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]))
   assert.deepEqual([...used].filter((v) => !declared.has(v)), [])
-})
-
-test('no green and no yellow survive in the token blocks', () => {
-  const roots = css.match(/:root[^{]*\{[^}]*\}/g)!.join('\n')
-  assert.doesNotMatch(roots, /#30d158|#ffd60a|#ffb454|#0a84ff/i)
 })
 
 test('colour never fills a surface: --rec and --danger are never a background', () => {

@@ -34,62 +34,28 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* ===== Токены оформления =====
-   Единственное место, где живут цвета, тени, радиусы, шаг и движение; всё
-   остальное в файле ссылается на них через var(). Спецификация — §2 и §9
-   docs/frontend-style-guide.md.
+/* ===== Токены оформления: «Холодная кромка» =====
+   Два прочтения одного языка: тёмное стекло и молочное. Значения скопированы
+   из docs/design/glass-mockup.html как есть; всё остальное в файле цветов не
+   знает — только var().
 
-   Тёмные значения объявлены дважды: в media-запросе под
-   :not([data-theme="light"]) и в блоке [data-theme="dark"]. Без второго
-   ручной выбор «тёмная» в светлой системе не сработал бы, а без :not первого
-   системная тёмная тема перебивала бы ручной выбор «светлая». Блоки держать
-   рядом и правкой в одном — править оба, значения обязаны совпадать.
+   Тёмные значения объявлены дважды: в блоке [data-theme="dark"] и в
+   media-запросе под :not([data-theme="light"]). Без первого ручной выбор
+   «Тёмная» под светлой системой ничего не делал бы, без второго системная
+   тёмная тема не подхватилась бы. Правка тёмной темы — правка обоих блоков,
+   значения обязаны совпадать (проверяет styles-tokens.test.ts).
 
-   Радиусы, шаг и движение от темы не зависят, поэтому живут только в первом
-   блоке. Цветных значений ровно два — --rec и --danger.
+   Выбор «Системная» снимает атрибут data-theme (theme.ts), поэтому светлый
+   блок отвечает и за «нет атрибута»: иначе светлая ОС без атрибута осталась бы
+   без единого токена. Порядок блоков значим — светлый, медиа, ручной тёмный:
+   у всех трёх одинаковая специфичность, побеждает последний.
 
-   color-scheme объявлен рядом с токенами, но переменной быть не может: это
-   не цвет, а заявление движку, в какой теме рисовать то, что мы не рисуем
-   сами, — полосы прокрутки, невыключенный системный чекбокс, каретку,
-   выделение по умолчанию, поле пароля и холст под резиновым оттягиванием
-   macOS. Без него WebKit считает документ светлым даже при тёмной системе,
-   и var(--…) тут не помогает: до системной отрисовки токены не доходят.
-   Поэтому объявление дублируется во всех трёх блоках вместе со значениями. */
+   color-scheme объявлен в каждом из трёх блоков отдельно и переменной быть не
+   может: это заявление движку, в какой теме рисовать то, что мы не рисуем
+   сами, — полосы прокрутки, невыбранные чекбоксы, каретку, подложку при
+   оттяжке. До системной отрисовки токены не доходят. */
 :root {
   --font-ui: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-  color-scheme: light;
-
-  --bg: #ffffff;
-  --bg-raised: #fcfcfc;
-  --bg-sunken: #f5f5f5;
-  --fill: #efefef;
-  --fill-hover: #e8e8e8;
-  --fill-active: #e0e0e0;
-  --fill-selected: #e4e4e4;
-
-  --ink: #1a1a1a;
-  --ink-2: #6b6b70;
-  --ink-3: #9a9aa0;
-
-  --solid: #1c1c1c;
-  --solid-hover: #2e2e2e;
-  --solid-active: #000000;
-  --solid-ink: #ffffff;
-
-  --line: rgba(0, 0, 0, 0.07);
-  --line-strong: rgba(0, 0, 0, 0.12);
-  --shadow-window: 0 14px 38px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.08);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.06);
-
-  /* --rec в светлой теме — то же значение, что у --danger: на прежнем
-     #e5484d белый текст бейджа ON AIR давал 3.91:1 при кегле 10px, ниже AA
-     для единственного индикатора, который §8 объявляет обязательным. На
-     #d7373c получается 4.67:1, и палитра остаётся из двух цветов. В тёмной
-     теме --rec свой: там 5.76:1, менять нечего. */
-  --rec: #d7373c;
-  --danger: #d7373c;
-
-  --scrim: rgba(0, 0, 0, 0.35);
 
   --r-window: 18px;
   --r-card: 13px;
@@ -107,70 +73,115 @@
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --fast: 120ms;
   --base: 180ms;
+
+  /* Синонимы старых имён: правила ниже написаны под них и переедут на новые
+     имена в задачах 5–9. Каждый синоним — var() нового токена, своих значений
+     у них нет, поэтому темой не расходятся.
+     ponytail: мост на время перерисовки, удалить вместе с последним
+     использованием старого имени (задача 10). */
+  --bg: var(--surface);
+  --bg-raised: var(--surface-2);
+  --bg-sunken: var(--surface-2);
+  --fill: var(--ctl);
+  --fill-hover: var(--ctl-hover);
+  --fill-active: var(--ctl-hover);
+  --fill-selected: var(--accent-soft);
+  --solid: var(--accent-2);
+  --solid-hover: var(--accent);
+  --solid-active: var(--accent-2);
+  --solid-ink: var(--accent-ink);
+  --line-strong: var(--ctl-line);
+  --shadow-window: var(--drop);
+  --shadow-card: none;
+  --danger: var(--rec-text);
+  --scrim: rgba(5, 8, 12, 0.5);
+}
+
+:root[data-theme="light"],
+:root:not([data-theme]) {
+  color-scheme: light;
+  --page:#e7eaf0;
+  --page-wash:radial-gradient(1100px 650px at 16% -12%,#f7f9fc 0%,transparent 62%);
+
+  --surface:linear-gradient(168deg,rgba(255,255,255,.92) 0%,rgba(252,253,255,.88) 55%,rgba(246,248,252,.9) 100%);
+  --surface-2:rgba(30,60,110,.035);
+  --rim:linear-gradient(180deg,rgba(255,255,255,.95),rgba(40,70,120,.10) 12%,rgba(40,70,120,.08) 88%,rgba(40,70,120,.16));
+  --rim-hot:linear-gradient(90deg,transparent,rgba(255,255,255,.9) 24%,#fff 50%,rgba(255,255,255,.9) 76%,transparent);
+  --gloss:linear-gradient(120deg,rgba(255,255,255,.65) 0%,rgba(255,255,255,.3) 22%,rgba(255,255,255,.1) 36%,transparent 37%);
+  --gloss-edge:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(40,70,120,.06);
+  --drop:0 22px 46px -16px rgba(30,50,90,.28),0 2px 10px -4px rgba(30,50,90,.14);
+
+  --ink:#161c24; --ink-2:#56626f; --ink-3:#808b98;
+  --line:rgba(30,60,110,.10);
+  --ctl:rgba(30,60,110,.05); --ctl-line:rgba(30,60,110,.12); --ctl-hover:rgba(30,60,110,.09);
+
+  --accent:#3b82f6; --accent-2:#1f62d8; --accent-ink:#fff;
+  --accent-soft:rgba(59,130,246,.11); --accent-soft-line:rgba(59,130,246,.3); --accent-text:#1f62d8;
+
+  --rec:#d7373c; --rec-soft:rgba(215,55,60,.10); --rec-line:rgba(215,55,60,.32); --rec-text:#c0282d;
+  --warn-text:#9a6400; --ok-text:#1d7a45;
+
+  --pop:linear-gradient(168deg,#ffffff,#f7f9fc);
+  --pop-line:rgba(30,60,110,.14);
+  --pop-drop:0 18px 40px -12px rgba(30,50,90,.26);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
+    --page:#050608;
+    --page-wash:radial-gradient(1200px 700px at 18% -10%,#0e1218 0%,transparent 60%);
 
-    --bg: #1e1e20;
-    --bg-raised: #232326;
-    --bg-sunken: #161618;
-    --fill: #2b2b2e;
-    --fill-hover: #333336;
-    --fill-active: #3a3a3d;
-    --fill-selected: #3a3a3d;
+    --surface:linear-gradient(168deg,#141b25 0%,#0f151d 55%,#0b1016 100%);
+    --surface-2:rgba(120,170,230,.045);
+    --rim:linear-gradient(180deg,rgba(140,190,255,.75),rgba(90,140,210,.10) 10%,rgba(90,140,210,.06) 90%,rgba(120,170,245,.5));
+    --rim-hot:linear-gradient(90deg,transparent,rgba(224,240,255,.95) 22%,#fff 50%,rgba(224,240,255,.95) 78%,transparent);
+    --gloss:linear-gradient(120deg,rgba(200,226,255,.18) 0%,rgba(190,220,255,.08) 24%,rgba(190,220,255,.03) 38%,transparent 39%);
+    --gloss-edge:inset 0 1px 0 rgba(170,210,255,.16),inset 0 -1px 0 rgba(120,170,255,.12);
+    --drop:0 26px 54px -18px rgba(0,0,0,.92),0 0 60px -18px rgba(70,130,230,.35);
 
-    --ink: #f2f2f4;
-    --ink-2: #a0a0a6;
-    --ink-3: #76767b;
+    --ink:#e3e9f1; --ink-2:#92a2b4; --ink-3:#6b7785;
+    --line:rgba(120,170,230,.12);
+    --ctl:rgba(120,170,230,.07); --ctl-line:rgba(120,170,230,.16); --ctl-hover:rgba(120,170,230,.12);
 
-    --solid: #f2f2f4;
-    --solid-hover: #ffffff;
-    --solid-active: #dddde0;
-    --solid-ink: #1a1a1a;
+    --accent:#5b9bff; --accent-2:#2f6fe0; --accent-ink:#fff;
+    --accent-soft:rgba(90,150,255,.14); --accent-soft-line:rgba(120,180,255,.26); --accent-text:#8ab4ff;
 
-    --line: rgba(255, 255, 255, 0.08);
-    --line-strong: rgba(255, 255, 255, 0.14);
-    --shadow-window: 0 14px 38px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --rec:#ff5d63; --rec-soft:rgba(255,93,99,.13); --rec-line:rgba(255,93,99,.4); --rec-text:#ff9499;
+    --warn-text:#ffc46b; --ok-text:#6fd38f;
 
-    --rec: #ff5c60;
-    --danger: #ff6b6f;
-
-    --scrim: rgba(0, 0, 0, 0.55);
+    --pop:linear-gradient(168deg,#1a222e,#121923);
+    --pop-line:rgba(120,170,230,.2);
+    --pop-drop:0 18px 40px -12px rgba(0,0,0,.9);
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --page:#050608;
+  --page-wash:radial-gradient(1200px 700px at 18% -10%,#0e1218 0%,transparent 60%);
 
-  --bg: #1e1e20;
-  --bg-raised: #232326;
-  --bg-sunken: #161618;
-  --fill: #2b2b2e;
-  --fill-hover: #333336;
-  --fill-active: #3a3a3d;
-  --fill-selected: #3a3a3d;
+  --surface:linear-gradient(168deg,#141b25 0%,#0f151d 55%,#0b1016 100%);
+  --surface-2:rgba(120,170,230,.045);
+  --rim:linear-gradient(180deg,rgba(140,190,255,.75),rgba(90,140,210,.10) 10%,rgba(90,140,210,.06) 90%,rgba(120,170,245,.5));
+  --rim-hot:linear-gradient(90deg,transparent,rgba(224,240,255,.95) 22%,#fff 50%,rgba(224,240,255,.95) 78%,transparent);
+  --gloss:linear-gradient(120deg,rgba(200,226,255,.18) 0%,rgba(190,220,255,.08) 24%,rgba(190,220,255,.03) 38%,transparent 39%);
+  --gloss-edge:inset 0 1px 0 rgba(170,210,255,.16),inset 0 -1px 0 rgba(120,170,255,.12);
+  --drop:0 26px 54px -18px rgba(0,0,0,.92),0 0 60px -18px rgba(70,130,230,.35);
 
-  --ink: #f2f2f4;
-  --ink-2: #a0a0a6;
-  --ink-3: #76767b;
+  --ink:#e3e9f1; --ink-2:#92a2b4; --ink-3:#6b7785;
+  --line:rgba(120,170,230,.12);
+  --ctl:rgba(120,170,230,.07); --ctl-line:rgba(120,170,230,.16); --ctl-hover:rgba(120,170,230,.12);
 
-  --solid: #f2f2f4;
-  --solid-hover: #ffffff;
-  --solid-active: #dddde0;
-  --solid-ink: #1a1a1a;
+  --accent:#5b9bff; --accent-2:#2f6fe0; --accent-ink:#fff;
+  --accent-soft:rgba(90,150,255,.14); --accent-soft-line:rgba(120,180,255,.26); --accent-text:#8ab4ff;
 
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.14);
-  --shadow-window: 0 14px 38px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --rec:#ff5d63; --rec-soft:rgba(255,93,99,.13); --rec-line:rgba(255,93,99,.4); --rec-text:#ff9499;
+  --warn-text:#ffc46b; --ok-text:#6fd38f;
 
-  --rec: #ff5c60;
-  --danger: #ff6b6f;
-
-  --scrim: rgba(0, 0, 0, 0.55);
+  --pop:linear-gradient(168deg,#1a222e,#121923);
+  --pop-line:rgba(120,170,230,.2);
+  --pop-drop:0 18px 40px -12px rgba(0,0,0,.9);
 }
 /* Основной текст — 13px/1.45 цветом --ink (§3 гайда); всё, что тише или
    мельче, объявляет себя само. Фон остаётся прозрачным: окна Tauri
