@@ -50,8 +50,8 @@ test('дорожка уровня 44px и поле 74px: каркас одной
 })
 
 test('столбики в коде и в стилях одной ширины и шага: от них JS считает вместимость', () => {
-  const w = Number(read('Overlay.tsx').match(/const BAR_WIDTH_PX = (\d+)/)?.[1])
-  const g = Number(read('Overlay.tsx').match(/const BAR_GAP_PX = (\d+)/)?.[1])
+  const w = Number(read('Overlay.tsx').match(/const BAR_WIDTH_PX = ([\d.]+)/)?.[1])
+  const g = Number(read('Overlay.tsx').match(/const BAR_GAP_PX = ([\d.]+)/)?.[1])
   assert.match(rule(css, '.overlay .level'), new RegExp(`flex:\\s*0 0 ${w}px`))
   assert.match(rule(css, '.overlay .levels'), new RegExp(`gap:\\s*${g}px`))
 })
@@ -100,7 +100,7 @@ test('шапка двигает окно, и у окна есть на это п
 
 test('первый Escape закрывает меню, а не панель: и на всплытии, и в vim-экшене', () => {
   assert.match(overlay, /if \(menuOpenRef\.current\) \{\s*setMenu\(false\)\s*return\s*\}/)
-  assert.match(overlay, /vimActionTargets\.onClose = \(\) => \(menuOpenRef\.current \? setMenu\(false\) : hideOverlay\(\)\)/)
+  assert.match(overlay, /vimActionTargets\.onClose = \(\) => \(menuOpenRef\.current \? setMenu\(false\) : hidePanel\(\)\)/)
 })
 
 test('плашки уведомлений не добавляют строк: ни одной в потоке, все в стопке поверх', () => {
@@ -117,4 +117,19 @@ test('высота окна в конфиге совпадает с расчёт
   const win = conf.app.windows.find((w: { label: string }) => w.label === 'overlay')
   // 3 кромка + 39.95 шапка + 41 состояние + 53 дорожка + 90 поле + 48.4 кнопки
   assert.equal(win.height, Math.ceil(3 + 39.95 + 41 + 53 + 90 + 48.4))
+})
+
+test('живая дорожка держит около шести секунд, а не столько, сколько влезло при толстых столбиках', () => {
+  const src = read('Overlay.tsx')
+  const w = Number(src.match(/const BAR_WIDTH_PX = ([\d.]+)/)?.[1])
+  const g = Number(src.match(/const BAR_GAP_PX = ([\d.]+)/)?.[1])
+  // дорожка ~313px: 440 - кромка 3 - поля 22 - Play 22 - зазоры 18 - время 9ch (~63)
+  const seconds = (313 / (w + g)) * 0.05
+  assert.ok(seconds >= 5.5 && seconds <= 7, `охват ${seconds.toFixed(1)} с`)
+})
+
+test('панель скрывается через hidePanel, и он сбрасывает меню', () => {
+  assert.match(overlay, /const hidePanel = \(\) => \{\s*setMenu\(false\)\s*hideOverlay\(\)/)
+  assert.equal((overlay.match(/hideOverlay\(\)/g) ?? []).length, 1)
+  assert.match(overlay, /visibilitychange/)
 })

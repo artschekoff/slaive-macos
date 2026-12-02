@@ -90,15 +90,19 @@ Vim.defineAction('slaiveClose', () => vimActionTargets.onClose())
 Vim.mapCommand('<Esc>', 'action', 'slaiveClose', {}, { context: 'normal' })
 
 // Ширина одного бара дорожки и зазор между ними — должны совпадать с
-// `.overlay .level` (flex: 0 0 3px) и `.overlay .levels` (gap: 3px) в
-// styles.css (Stylebook: столбики 3px, шаг 3px). Раньше здесь была фиксированная константа (200 баров),
+// `.overlay .level` (flex: 0 0 1.5px) и `.overlay .levels` (gap: 1px) в
+// styles.css. Раньше здесь была фиксированная константа (200 баров),
 // подобранная не от ширины контейнера, а "на глаз" — из-за этого дорожка
 // либо вылезала за правый край панели (баров помещалось больше, чем
 // хватало ширины), либо начинала сдвигаться слишком поздно (баров
 // помещалось меньше, чем задавал жёсткий предел). Предел теперь считается
 // от реальной ширины контейнера, поэтому оба симптома пропадают вместе.
-const BAR_WIDTH_PX = 3
-const BAR_GAP_PX = 3
+//
+// Охват живой дорожки — около 6 секунд (замер раз в 50 мс): столбик 1.5px и шаг
+// 1px, 2.5px на замер, ~125 замеров в ~313px дорожки. Это свойство продукта, а
+// не оформления: толще и реже (3px + 3px) давали бы ~2.5 с, вдвое короче память.
+const BAR_WIDTH_PX = 1.5
+const BAR_GAP_PX = 1
 const BAR_FOOTPRINT_PX = BAR_WIDTH_PX + BAR_GAP_PX
 
 // Дорожка уровня — диагностика, а не украшение: при отказе в доступе к
@@ -690,6 +694,22 @@ export function Overlay() {
     menuOpenRef.current = open
     setMenuOpen(open)
   }
+  // Скрытие панели сбрасывает меню: следующий показ не должен начинаться с
+  // открытого «⋯». Свои пути скрытия (Escape, ✕, vim) идут через hidePanel;
+  // скрытие со стороны Rust (после Paste, Follow, хоткей) ловит
+  // visibilitychange — в отличие от blur он не срабатывает, когда раскрывается
+  // нативный список роли: окно остаётся видимым.
+  const hidePanel = () => {
+    setMenu(false)
+    hideOverlay()
+  }
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') setMenu(false)
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [])
   useEffect(() => {
     if (!menuOpen || !openRoleAfterMenuRef.current) return
     openRoleAfterMenuRef.current = false
@@ -1279,7 +1299,7 @@ export function Overlay() {
   useEffect(() => {
     vimActionTargets.onPaste = onPaste
     // Первый Escape в normal-режиме закрывает открытое меню, а не панель.
-    vimActionTargets.onClose = () => (menuOpenRef.current ? setMenu(false) : hideOverlay())
+    vimActionTargets.onClose = () => (menuOpenRef.current ? setMenu(false) : hidePanel())
   })
 
   // Единый глобальный обработчик клавиш — не на редакторе, а на window, но
@@ -1334,7 +1354,7 @@ export function Overlay() {
           return
         }
         if (editorFocused) return // редактор/vim разберётся сам
-        hideOverlay()
+        hidePanel()
         return
       }
       // Раскрытие селекторов с клавиатуры — Cmd+R для «Redo as», Cmd+D для
@@ -1783,7 +1803,7 @@ export function Overlay() {
         <button
           type="button"
           className="overlay-close"
-          onClick={() => hideOverlay()}
+          onClick={() => hidePanel()}
           aria-label="Close"
           title="Close"
         >

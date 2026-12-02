@@ -1194,12 +1194,13 @@ button.primary { align-self: flex-start; }
 }
 
 /* Время справа: цифры не прыгают (tabular-nums), ширина фиксирована под
-   «0:04 / 0:09», чтобы смена «длительность → прошло / всего» не сдвигала
+   «0:04 / 0:09» (9ch), чтобы смена «длительность → прошло / всего» не сдвигала
    дорожку: от её ширины считается число столбиков. Текст мельче 14px —
    --ink-2. */
 .overlay .levels-time {
   flex: none;
-  width: 11ch;
+  width: 9ch;
+  white-space: nowrap;
   text-align: right;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -1214,7 +1215,7 @@ button.primary { align-self: flex-start; }
   position: relative;
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 1px;
   height: 44px;
   flex-shrink: 0;
   overflow: hidden;
@@ -1227,10 +1228,10 @@ button.primary { align-self: flex-start; }
 
 .overlay .levels.rec { color: var(--rec); }
 
-/* Столбик: 3px, шаг 3px, минимум 3px (§6 гайда) — тишина рисуется цепочкой
-   точек, а не пустотой. Громкость кодируется длиной столбика (height в %). */
+/* Столбик: 1.5px, шаг 1px (2.5px на замер, охват ~6 с — §6 гайда), высота не
+   меньше 3px — тишина рисуется цепочкой точек, а не пустотой. Громкость кодируется длиной столбика (height в %). */
 .overlay .level {
-  flex: 0 0 3px;
+  flex: 0 0 1.5px;
   min-height: 3px;
   border-radius: var(--r-pill);
   background: currentColor;
