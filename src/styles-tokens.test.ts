@@ -209,10 +209,12 @@ test('no literal colours outside the token blocks', () => {
   assert.deepEqual(findColorLiterals(css, { ignore: TOKEN_BLOCK_SELECTORS }), [])
 })
 
+// Тело закрашено по padding-box слоем --surface, кромка — слоем --rim по
+// border-box: так граница получается градиентной без лишнего элемента.
 test('the chassis paints its own background — the window is transparent', () => {
   const fills = findDeclarations(css, 'background').filter((d) => d.selector === '.chassis')
   assert.equal(fills.length, 1, 'нет правила .chassis с background')
-  assert.match(fills[0].value, /^var\(--bg\)$/)
+  assert.match(fills[0].value, /^var\(--surface\) padding-box, var\(--rim\) border-box$/)
 })
 
 // Стекло здесь нарисованное (градиент, кромка, блик), а не настоящее: размытие
@@ -232,11 +234,47 @@ test('live numbers do not jitter', () => {
 
 // Правила используют токены, объявленные хоть в одном блоке: синонимы старых
 // имён лежат в :root, темы — в трёх блоках.
-test('every token the rules use is declared somewhere in the token layer', () => {
+//
+// Локальное кастомное свойство (`.chassis { --rimw: 1.5px }`) — не токен темы:
+// его объявляет само правило компонента, и оно законно, пока им пользуется то
+// же правило или его потомки и псевдоэлементы (`.chassis::before`,
+// `.slider i`). Отличает локальное от токена место объявления: вне блоков
+// токенов — локальное. Опечатка в имени и свойство, которое ждёт, что его
+// объявят где-то в другом месте, по-прежнему не проходят.
+const isTokenBlock = (sel: string) =>
+  sel.split(',').every((part) => TOKEN_BLOCK_SELECTORS.includes(part.trim().replace(/\s+/g, ' ')))
+function localProps(): Map<string, string[]> {
+  const out = new Map<string, string[]>()
+  for (const d of findAllDeclarations(css)) {
+    if (!d.prop.startsWith('--') || isTokenBlock(d.selector)) continue
+    out.set(d.prop, [...(out.get(d.prop) ?? []), ...d.selector.split(',').map((x) => x.trim())])
+  }
+  return out
+}
+const varNames = (value: string) => [...value.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1])
+const tokenLayerNames = () => {
   const layer = [block(':root'), block(LIGHT), block(DARK)].join('\n')
-  const declared = new Set([...layer.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
+  return new Set([...layer.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
+}
+
+test('every token the rules use is declared somewhere in the token layer', () => {
+  const declared = tokenLayerNames()
+  const local = localProps()
   const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]))
-  assert.deepEqual([...used].filter((v) => !declared.has(v)), [])
+  assert.deepEqual([...used].filter((v) => !declared.has(v) && !local.has(v)), [])
+})
+
+test('a local custom property is used only where it is declared, and the detector is not blind', () => {
+  const local = localProps()
+  assert.ok(local.has('--rimw'), 'локальное --rimw пластины не опознано: тест слеп')
+  assert.ok(!tokenLayerNames().has('--rimw'), '--rimw объявлено и как токен темы')
+  const declared = tokenLayerNames()
+  const stray = findAllDeclarations(css)
+    .flatMap((d) => varNames(d.value).map((name) => ({ d, name })))
+    .filter(({ name }) => !declared.has(name))
+    .filter(({ d, name }) => !(local.get(name) ?? []).some((sel) => d.selector.startsWith(sel)))
+    .map(({ d, name }) => `${d.selector} → ${name}`)
+  assert.deepEqual(stray, [])
 })
 
 test('colour never fills a surface: --rec and --danger are never a background', () => {
@@ -255,24 +293,17 @@ const FILL_PROPS = ['background', 'background-color', 'background-image']
 const fillDecls = () => FILL_PROPS.flatMap((p) => findDeclarations(css, p))
 const SWITCH_ON = /(?:\.sw|\.switch|\.toggle)\.on\b|\[type=['"]?checkbox['"]?\]:checked/
 
-// Старый мост: --solid и его варианты указывают на --accent-2, и кнопки .primary
-// ещё стоят на них (задачи 5–9 их перерисуют на --ctl-hover). Список закрытый
-// и только убывает: новая заливка через мост не пройдёт.
-// ponytail: список убрать вместе с мостом --solid* (задача 9), тест тогда
-// сузится до прямых --accent-2.
-const BRIDGE_SOLID_PENDING = new Set([
-  'button.primary',
-  '.chassis button.primary',
-  '.chassis button.primary:not(:disabled):hover',
-  '.chassis button.primary:not(:disabled):active',
-])
+// Мост --solid и его варианты указывают на --accent-2; кнопки .primary стояли
+// на нём и были в закрытом списке исключений. Задача 5 перевела их на стекло, и
+// список опустел, так что убран: новая заливка через мост не пройдёт нигде,
+// кроме самого переключателя. Сам мост живёт до задачи 9.
 
 // Токены, ведущие в --accent-2 через любое число шагов: синоним (--solid) или
 // компонентный алиас (.card { --fill: var(--accent-2) }). Выводятся из всех
 // объявлений кастомных свойств в файле, как градиенты выше.
-function accent2Aliases(): string[] {
+function aliasesOf(root: string): string[] {
   const defs = findAllDeclarations(css).filter((d) => d.prop.startsWith('--'))
-  const names = new Set(['--accent-2'])
+  const names = new Set([root])
   for (let grew = true; grew; ) {
     grew = false
     for (const d of defs) {
@@ -285,6 +316,7 @@ function accent2Aliases(): string[] {
   }
   return [...names]
 }
+const accent2Aliases = () => aliasesOf('--accent-2')
 const usesAny = (value: string, names: string[]) =>
   names.some((n) => new RegExp(`var\\(${n}(?![\\w-])`).test(value))
 
@@ -301,19 +333,17 @@ test('сплошная заливка акцентом ровно одна: --ac
     ...fillDecls(),
     ...findDeclarations(css, 'box-shadow').filter((d) => /\binset\b/.test(d.value)),
   ].filter((d) => usesAny(d.value, names))
-  // мост --solid* допустим только у закрытого списка
-  const stray = filled
-    .map((d) => d.selector)
-    .filter((s) => !SWITCH_ON.test(s) && !BRIDGE_SOLID_PENDING.has(s))
+  const stray = filled.map((d) => d.selector).filter((s) => !SWITCH_ON.test(s))
   assert.deepEqual(stray, [])
 })
 
+// Цвет ищется и по синонимам: кнопка, залитая через мост (--solid-hover ведёт в
+// --accent), раньше проходила проверку по прямым именам, не будучи стеклянной.
 test('у главной кнопки нет цветной заливки: она стеклянная, а не акцентная', () => {
   const primary = fillDecls().filter((d) => /\.primary\b/.test(d.selector))
   assert.ok(primary.length > 0, 'ни одного фона у .primary: тест слеп или селектор переименован')
-  const coloured = primary
-    .filter((d) => /var\(--(?:accent|accent-2|rec|rec-text|ok-text|warn-text)\)/.test(d.value))
-    .map((d) => d.selector)
+  const colourful = ['--accent', '--accent-2', '--rec', '--rec-text', '--ok-text', '--warn-text'].flatMap(aliasesOf)
+  const coloured = primary.filter((d) => usesAny(d.value, colourful)).map((d) => d.selector)
   assert.deepEqual(coloured, [])
 })
 

@@ -220,11 +220,6 @@ body {
   user-select: text;
 }
 
-.chassis-flush {
-  border-radius: 0;
-  box-shadow: none;
-}
-
 /* Столбец разделов — на ступень глубже панели содержимого (--bg-sunken),
    разделён волосяной линией --line, как сайдбары системных приложений (§6
    гайда). Правило .settings-nav ниже, после блока Setup.
@@ -780,18 +775,10 @@ body {
 .hint { font-size: 12px; color: var(--ink-2); line-height: 1.45; }
 .hint code { background: var(--fill); padding: 1px var(--gap-1); border-radius: var(--r-tile); }
 
-/* Базовое правило главной кнопки вне .chassis — те же токены, что у
-   .chassis button.primary ниже (§5 гайда): сплошная --solid, пилюля. */
-button.primary {
-  align-self: flex-start;
-  background: var(--solid);
-  border: none;
-  border-radius: var(--r-pill);
-  color: var(--solid-ink);
-  padding: 8px 16px;
-  font-size: 13px;
-  cursor: pointer;
-}
+/* Главная кнопка: здесь только положение в колонке. Материал (стеклянная
+   заливка, кромка, светлая тема) — у .chassis button.primary ниже (§5 гайда);
+   прежняя сплошная заливка --solid ушла вместе с мостом для этого правила. */
+button.primary { align-self: flex-start; }
 
 /* Успех — нейтральным --ink-2, а не зелёным (§8 гайда: зелёного в приложении
    нет). Слово и знак, которые заменяют цвет, приходят от разметки. */
@@ -853,21 +840,73 @@ button.primary {
   word-break: break-all;
 }
 
-/* Корпус — плотная пластина без стекла: сплошная заливка --bg, радиус окна
-   и одна тень окна (§4, §6 гайда). Окно Tauri прозрачное и без рамы, поэтому
-   корпус рисует себя сам — без background здесь панель была бы видна
-   насквозь поверх чужого окна; фон обязан быть непрозрачным и идти через
-   переменную, иначе в тёмной теме пластина осталась бы светлой. Размытия под
-   панелью нет (backdrop-filter не используется нигде): плотная пластина
-   честнее ведёт себя поверх чужого окна. Рамки нет — края очерчивает тень.
+/* Корпус — пластина «Холодной кромки» (§4 гайда): четыре слоя, непрозрачная,
+   без размытия. Окно Tauri прозрачное и без рамы, поэтому корпус рисует себя
+   сам — без background здесь панель была бы видна насквозь поверх чужого
+   окна, а в светлой теме градиент --surface ещё и полупрозрачный.
 
-   Класс общий для оверлея, главного окна и настроек (см. .chassis-flush):
-   материал корпуса один на все окна, у каждого своя только раскладка. */
+   1. Кромка (--rim) — градиент под прозрачным border: тело закрашено по
+      padding-box, кромка по border-box, так что градиентная рамка получается
+      без лишнего элемента в разметке (border градиентом не бывает).
+   2. Пластина (--surface) — тело.
+   3. Горячая линия (--rim-hot) — ::before, на верхней и нижней кромке,
+      12%…88% ширины: единственное место, где окно «светится».
+   4. Блик (--gloss, --gloss-edge) — ::after, поверх содержимого, клики
+      пропускает.
+   Тень (--drop) одна. Радиус тела — радиус окна минус кромка: так делает сам
+   border-box.
+
+   --rimw — локальное свойство компонента, не токен темы: одна толщина на
+   кромку, линию и блик. Класс общий для оверлея, главного окна и настроек
+   (см. .chassis-flush): материал один на все окна, у каждого своя раскладка. */
 .chassis {
-  background: var(--bg);
+  --rimw: 1.5px;
+  position: relative;
+  border: var(--rimw) solid transparent;
   border-radius: var(--r-window);
-  box-shadow: var(--shadow-window);
+  background: var(--surface) padding-box, var(--rim) border-box;
+  box-shadow: var(--drop);
 }
+
+.chassis::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--rimw) * -1);
+  z-index: 5;
+  pointer-events: none;
+  background:
+    var(--rim-hot) 50% 0 / 76% var(--rimw) no-repeat,
+    var(--rim-hot) 50% 100% / 76% var(--rimw) no-repeat;
+}
+
+.chassis::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  border-radius: calc(var(--r-window) - var(--rimw));
+  background: var(--gloss);
+  box-shadow: var(--gloss-edge);
+}
+
+/* Окно с системной рамой (главное, настройки, Setup): углы прямые и внешней
+   тени нет — края даёт ОС (§6 гайда), а кромке без скругления светиться
+   нечем, поэтому она и горячая линия здесь не рисуются, остаются пластина и
+   блик. Правило стоит после .chassis: при равной специфичности решает порядок,
+   а раньше оно стояло выше и проигрывало, и «плоские» окна оставались
+   скруглёнными.
+   ponytail: у плоских окон нет кромки, усложнять — если задачи 7–8 решат
+   рисовать её и у них. */
+.chassis-flush {
+  border: none;
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.chassis-flush::before { content: none; }
+.chassis-flush::after { border-radius: 0; }
 
 /* Панели тень рисует macOS, а не CSS (`shadow: true` в tauri.conf.json):
    окно ровно по размеру корпуса, и CSS-тень резалась его границей — наружу
@@ -1386,94 +1425,417 @@ button.primary {
   text-overflow: ellipsis;
 }
 
-/* Кнопки — всегда пилюля (§5 гайда): плотная заливка --fill, текст --ink,
-   без градиентов, бликов, рамок и теней. Состояния — только смена заливки
-   (--fill-hover, --fill-active) с переходом --fast; кнопка не «садится» и не
-   меняет размер.
+/* Кнопки (§5 гайда): заливка --ctl, наведение и нажатие — смена заливки на
+   --ctl-hover за --fast; кнопка не «садится» и не меняет размер. Живут на
+   .chassis — его несут оверлей, главное окно и настройки с Setup.
 
-   Живут на .chassis — его несут оверлей, главное окно и настройки с Setup
-   (`settings chassis chassis-flush`), так что кнопки настроек берут тот же
-   материал. */
+   Геометрию (пилюля, 13px) старые окна пока держат: круглые кнопки (микрофон,
+   Play, закрытие) полагаются на радиус-пилюлю отсюда. Новая геометрия — у
+   класса .btn ниже, и она перебивает эту, где разметку уже перевели. */
 .chassis button {
   position: relative;
-  background: var(--fill);
+  background: var(--ctl);
   border: none;
   border-radius: var(--r-pill);
   color: var(--ink);
   padding: 8px 16px;
   font-size: 13px;
+  font-weight: 450;
   cursor: pointer;
   transition: background var(--fast) var(--ease);
 }
 
-.chassis button:not(:disabled):hover {
-  background: var(--fill-hover);
-}
-
-/* Primary — единственная сплошная заливка в блоке, и выделена она формой, а
-   не цветом: --solid / --solid-ink (тёмная пилюля против серых; в тёмной теме
-   наоборот — светлая). Системный синий ушёл: цвет в приложении означает
-   состояние, а не главное действие (§1, §8 гайда). */
-.chassis button.primary {
-  background: var(--solid);
-  color: var(--solid-ink);
-}
-
-.chassis button.primary:not(:disabled):hover {
-  background: var(--solid-hover);
-}
-
-/* Нажатие — просто более плотная заливка, кнопка не «садится». */
+.chassis button:not(:disabled):hover,
 .chassis button:not(:disabled):active {
-  background: var(--fill-active);
+  background: var(--ctl-hover);
 }
 
-.chassis button.primary:not(:disabled):active {
-  background: var(--solid-active);
-}
-
-/* Задизабленная кнопка — заливка --fill и текст --ink-3, курсор обычный
-   (§5 гайда). Primary в disabled тоже становится серой: сплошная заливка у
-   недоступного действия обещала бы то, чего нажатие не сделает.
-   Специфичность правил .primary и :disabled одинакова, поэтому порядок в
-   файле решает: это правило идёт последним и переопределяет primary. */
-.chassis button:disabled {
-  background: var(--fill);
-  color: var(--ink-3);
+/* Отключённая: гасится прозрачностью, цвет текста остаётся своим (§3 гайда).
+   Фона у неё больше нет: старые «серая заливка и --ink-3» ушли. */
+.chassis button:disabled,
+.btn:disabled {
+  opacity: 0.4;
   cursor: default;
 }
 
-/* Бейдж хоткея на кнопке (⏎, ⌘C…) — просто текст без подложки, как подписи
-   шорткатов в системных меню (§5 гайда). Второстепенная подсказка — меньше
-   (11px) и тише названия действия. Без ancestor-скоупа: один бейдж на оба
-   окна.
+/* Главная кнопка — стеклянная (§5 гайда): тот же материал, что окно, на
+   ступень светлее, со своей светящейся кромкой сверху. Цвета в ней нет.
+   Заливка --ctl-hover, внутренняя подсветка --gloss-edge, сверху отрезок
+   --rim-hot на 18%…82% ширины (::after). Граница 1px --ctl-line. Наведение —
+   вторая прозрачная ступень --ctl поверх. */
+.chassis button.primary,
+.btn.primary {
+  background: var(--ctl-hover);
+  border: 1px solid var(--ctl-line);
+  box-shadow: var(--gloss-edge);
+  overflow: hidden;
+}
 
-   Цвет --ink-2, а не --ink-3 (§3 гайда): --ink-3 в светлой теме даёт на
-   --fill 2.43:1, ниже порога 3:1 даже для крупного текста, а бейдж набран
-   11px. Это главный ответ на «как это вызвать», и читаться он обязан;
-   --ink-2 даёт 4.61:1 и всё равно тише подписи действия (--ink). */
+.chassis button.primary::after,
+.btn.primary::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 18%;
+  right: 18%;
+  height: 1px;
+  pointer-events: none;
+  background: var(--rim-hot);
+}
+
+.chassis button.primary:not(:disabled):hover,
+.chassis button.primary:not(:disabled):active,
+.btn.primary:not(:disabled):hover,
+.btn.primary:not(:disabled):active {
+  background: linear-gradient(var(--ctl), var(--ctl)), var(--ctl-hover);
+}
+
+/* В светлой теме кромке светиться нечем: кнопка не горит, а приподнимается —
+   заливка --pop белее полупрозрачной панели, чёткая граница --pop-line и
+   мягкая тень из --line и --ctl-line (литерал цвета в правиле запрещён, а
+   отдельного токена под тень кнопки нет; второй слой повторён для плотности).
+   Правило стоит дважды, как блоки токенов: ручная «Светлая» и «Системная» при
+   светлой ОС (атрибута нет). Тёмные — основное правило выше.
+   ponytail: два одинаковых набора объявлений, усложнять — если у светлой темы
+   появятся ещё исполнения, тогда свести их в один токен тени. */
+:root[data-theme="light"] :is(.chassis button.primary, .btn.primary) {
+  background: var(--pop);
+  border-color: var(--pop-line);
+  box-shadow:
+    0 1px 2px var(--line),
+    0 3px 10px -3px var(--ctl-line),
+    0 3px 10px -3px var(--ctl-line);
+}
+:root[data-theme="light"] :is(.chassis button.primary, .btn.primary)::after {
+  display: none;
+}
+:root[data-theme="light"] :is(.chassis button.primary, .btn.primary):not(:disabled):is(:hover, :active) {
+  background: var(--pop);
+  box-shadow:
+    0 1px 2px var(--ctl-line),
+    0 5px 14px -4px var(--ctl-line),
+    0 5px 14px -4px var(--ctl-line);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) :is(.chassis button.primary, .btn.primary) {
+    background: var(--pop);
+    border-color: var(--pop-line);
+    box-shadow:
+      0 1px 2px var(--line),
+      0 3px 10px -3px var(--ctl-line),
+      0 3px 10px -3px var(--ctl-line);
+  }
+  :root:not([data-theme]) :is(.chassis button.primary, .btn.primary)::after {
+    display: none;
+  }
+  :root:not([data-theme]) :is(.chassis button.primary, .btn.primary):not(:disabled):is(:hover, :active) {
+    background: var(--pop);
+    box-shadow:
+      0 1px 2px var(--ctl-line),
+      0 5px 14px -4px var(--ctl-line),
+      0 5px 14px -4px var(--ctl-line);
+  }
+}
+
+/* Бейдж хоткея на кнопке (⏎, ⌘C…) — просто текст без подложки, как подписи
+   шорткатов в системных меню (§5 гайда): 11px, вес 450, --ink-2. Один цвет на
+   любой кнопке, в том числе главной и отключённой: на --ink-3 он не проходит
+   порог контраста (§3 гайда), а у главной кнопки заливка теперь стеклянная,
+   а не тёмная, так что белое с прозрачностью (как было в макете) в светлой
+   теме давало бы белое на белом. У отключённой кнопки гаснет вся кнопка
+   целиком (opacity), бейдж вместе с подписью. Без ancestor-скоупа: один бейдж
+   на оба окна. */
 .shortcut-badge {
   display: inline-block;
   margin-left: 5px;
   font-size: 11px;
+  font-weight: 450;
   color: var(--ink-2);
 }
 
-/* На главной кнопке --ink-2 слился бы с тёмной заливкой — там бейдж цветом
-   самой кнопки (--solid-ink), приглушённый до полупрозрачности. */
-.chassis button.primary .shortcut-badge {
-  color: var(--solid-ink);
-  opacity: 0.5;
+/* ===== Общие элементы «Холодной кромки» (§5 гайда) =====
+   Классы, из которых окна собираются в задачах 6–9: .btn, .chip, .sel, .sw,
+   .slider, .pop, .toast, .mark. Каждый берёт только токены; радиусы — из
+   набора, отступы — из --gap-*, значение макета округлено до ближайшего
+   (10 → --r-field, 12 и 14 → --r-card, 9 → --r-tile; отступы 3, 5, 6, 7, 8 →
+   --gap-1 или --gap-2, 12 → --gap-4). Размеры самих элементов (34×20,
+   19px, кегли) — как в гайде, это не отступы.
+
+   Старые окна всё ещё пишут голые <button> внутри .chassis, а у
+   `.chassis button` специфичность выше, чем у одного класса: поэтому
+   геометрия .btn и .chip продублирована на `.chassis button.…`. */
+
+/* Кнопка: 12px, вес 450, заливка --ctl, граница --ctl-line, радиус --r-field. */
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--ink);
+  background: var(--ctl);
+  border: 1px solid var(--ctl-line);
+  border-radius: var(--r-field);
+  padding: var(--gap-2) var(--gap-4);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--fast) var(--ease);
+}
+.chassis button.btn {
+  border: 1px solid var(--ctl-line);
+  border-radius: var(--r-field);
+  padding: var(--gap-2) var(--gap-4);
+  font-size: 12px;
+}
+.btn:not(:disabled):hover { background: var(--ctl-hover); }
+.btn.grow { flex: 1; }
+/* Иконочная — уже по бокам, второй план. */
+.btn.icon,
+.chassis button.btn.icon {
+  padding: var(--gap-2) var(--gap-3);
+  color: var(--ink-2);
+}
+/* Опасная — красится подпись, а не заливка и не граница (§8 гайда). */
+.btn.danger { color: var(--rec-text); }
+
+/* Бейдж хоткея в кнопке и в меню: 11px, 450, --ink-2 везде (§3 гайда). */
+.kbd {
+  font-size: 11px;
+  font-weight: 450;
+  color: var(--ink-2);
 }
 
-/* Выключенная кнопка: бейдж на --ink-3 и без приглушения — кнопка уже серая,
-   а правило выше (специфичность та же) иначе оставило бы на ней белый бейдж
-   с половинной непрозрачностью. Идёт после него. --ink-3 здесь не нарушает
-   §3: выключенный текст из требований контраста выведен, и бейдж обязан
-   гаснуть вместе с подписью кнопки (у неё тоже --ink-3). */
-.chassis button:disabled .shortcut-badge {
+/* Чип — пилюля с состоянием, которое молча меняет результат (язык,
+   перевод, формат). Включённый — --accent-text на --accent-soft. Стрелка ▾
+   (.car) — иконка, поэтому --ink-3 и приглушена. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-1);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 450;
+  color: var(--ink-2);
+  background: var(--ctl);
+  border: 1px solid var(--ctl-line);
+  border-radius: var(--r-pill);
+  padding: var(--gap-1) var(--gap-3);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--fast) var(--ease);
+}
+.chassis button.chip {
+  border: 1px solid var(--ctl-line);
+  padding: var(--gap-1) var(--gap-3);
+  font-size: 11px;
+}
+.chip:not(:disabled):hover { background: var(--ctl-hover); }
+.chip.on,
+.chip.on:not(:disabled):hover,
+.chassis button.chip.on:not(:disabled):hover {
+  color: var(--accent-text);
+  border-color: var(--accent-soft-line);
+  background: var(--accent-soft);
+}
+.chip .car {
+  opacity: 0.5;
+  font-size: 9px;
   color: var(--ink-3);
-  opacity: 1;
+}
+
+/* Селект — пилюля без системного вида; стрелка двумя градиентами цветом
+   --ink-3 (иконка), чтобы цвет шёл переменной и менялся с темой. */
+select.sel {
+  -webkit-appearance: none;
+  appearance: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  background-color: var(--ctl);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink-3) 50%),
+    linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+  background-position: calc(100% - 13px) 52%, calc(100% - 9px) 52%;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+  border: 1px solid var(--ctl-line);
+  border-radius: var(--r-pill);
+  padding: var(--gap-1) 24px var(--gap-1) var(--gap-4);
+  cursor: pointer;
+}
+
+/* Переключатель 34×20: бегунок 14px --ink-3, включённый — --accent-2 без
+   рамки и бегунок --accent-ink. Единственная сплошная акцентная заливка в
+   языке (сторож стилей разрешает её только здесь). */
+.sw {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: var(--r-pill);
+  background: var(--ctl);
+  border: 1px solid var(--ctl-line);
+  cursor: pointer;
+  transition: background var(--base) var(--ease);
+}
+.sw i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--r-pill);
+  background: var(--ink-3);
+  transition: left var(--base) var(--ease), background var(--base) var(--ease);
+}
+.sw.on {
+  background: var(--accent-2);
+  border-color: transparent;
+}
+.sw.on i {
+  left: 16px;
+  background: var(--accent-ink);
+}
+
+/* Ползунок: дорожка 4px --ctl, заполнение --accent, бегунок 13px --accent-ink.
+   Положение — локальное свойство --v на самом элементе (style="--v: 62%").
+   Тень бегунка из --ctl-line, а не чёрная, как в макете: литерал цвета в
+   правиле запрещён, а кольцо плюс мягкая тень читаются на обеих темах. */
+.slider {
+  --v: 50%;
+  position: relative;
+  flex: 1;
+  min-width: 100px;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: var(--ctl);
+}
+.slider i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--v);
+  border-radius: var(--r-pill);
+  background: var(--accent);
+}
+.slider u {
+  position: absolute;
+  left: var(--v);
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  margin: -6.5px 0 0 -6.5px;
+  border-radius: var(--r-pill);
+  background: var(--accent-ink);
+  box-shadow: 0 0 0 1px var(--ctl-line), 0 1px 4px var(--ctl-line);
+}
+
+/* Всплывающее меню «⋯»: 200px, --pop с рамкой и тенью, строки разделены
+   --line, наведение --ctl. Заголовок группы — 10px, 600, заглавные, --ink-2
+   (в макете --ink-3, а он мельче 14px не читается: §3 гайда). Строки —
+   <div> или сброшенная кнопка: у голой кнопки внутри .chassis своя заливка. */
+.pop {
+  width: 200px;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  background: var(--pop);
+  border: 1px solid var(--pop-line);
+  box-shadow: var(--pop-drop);
+}
+.pop > div {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  padding: var(--gap-2) var(--gap-4);
+  font-size: 12px;
+  color: var(--ink);
+}
+.pop > div + div { border-top: 1px solid var(--line); }
+.pop > div:not(.head):hover { background: var(--ctl); }
+.pop .kbd { margin-left: auto; }
+.pop > .head {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  padding: var(--gap-2) var(--gap-4) var(--gap-1);
+}
+
+/* Тост — строка 11.5px --ink-2 на --surface-2; действие — --accent-text, 500.
+   .float — всплывающий: тот же материал, что меню; положение (поверх, над
+   кнопками) задаёт окно. */
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  padding: var(--gap-2) var(--gap-4);
+  border-radius: var(--r-field);
+  font-size: 11.5px;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.toast.float {
+  background: var(--pop);
+  border-color: var(--pop-line);
+  box-shadow: var(--pop-drop);
+}
+.toast button,
+.toast button:not(:disabled):hover,
+.toast button:not(:disabled):active {
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--accent-text);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* Знак состояния в кружке 19px: знак и слово несёт компонент, цвет —
+   третий носитель (§8 гайда). Нейтральная метка («—») без цвета. Вес 600:
+   в вариативном файле нет 700, макет просил его зря. У ok и warn рамка
+   цветная, но приглушена до .36: делает её ::before от currentColor, потому
+   что color-mix с цветом — литерал для сторожа. */
+.mark {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 19px;
+  height: 19px;
+  border-radius: var(--r-pill);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: var(--ctl);
+  border: 1px solid var(--ctl-line);
+}
+.mark.ok,
+.mark.warn,
+.mark.err { font-size: 10px; }
+.mark.ok { color: var(--ok-text); }
+.mark.warn { color: var(--warn-text); }
+.mark.err {
+  color: var(--rec-text);
+  border-color: var(--rec-line);
+}
+.mark.ok,
+.mark.warn { border-color: transparent; }
+.mark.ok::before,
+.mark.warn::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 1px solid currentColor;
+  opacity: 0.36;
 }
 
 /* ===== Модальный слой =====
@@ -1714,16 +2076,6 @@ button.primary {
   background: var(--fill-active);
   color: var(--ink);
   transform: none;
-}
-
-/* Выключен (идёт запрос к ИИ) — гаснет, но остаётся на месте: подпись
-   «где ты находишься» полезна и во время работы. Правило нужно, потому что
-   общее .chassis button:disabled рисует задизабленной кнопке ФОН, а у этой
-   кнопки фона нет ни в одном состоянии. */
-.main-window button.mw-back:disabled {
-  background: none;
-  color: var(--ink-3);
-  cursor: default;
 }
 
 /* Вход в историю — правый край той же полосы. Тот же приглушённый материал,
