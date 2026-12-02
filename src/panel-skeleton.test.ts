@@ -121,6 +121,16 @@ test('первый Escape закрывает меню, а не панель: и 
   assert.match(overlay, /vimActionTargets\.onClose = \(\) =>\s*vimCloseAction\(menuOpenRef\.current\)/)
 })
 
+// Ранний return между чтением фокуса и вызовом escapeAction обходит функцию
+// целиком: порядок внутри неё цел, а Escape уже не доходит до меню.
+test('до escapeAction в обработчике клавиш нет ни return, ни чужих условий', () => {
+  const from = overlay.indexOf('\n', overlay.indexOf('const editorFocused'))
+  const to = overlay.indexOf('escapeAction({')
+  assert.ok(from > 0 && to > from, 'не нашёл участок обработчика')
+  const gap = overlay.slice(from, to).replace(/if \(e\.key === 'Escape'\) \{/, '').replace(/switch \(/, '')
+  assert.doesNotMatch(gap, /\breturn\b|\bif\b|\?|&&|\|\|/)
+})
+
 test('плашки уведомлений не добавляют строк: ни одной в потоке, все в стопке поверх', () => {
   assert.equal(overlay.includes('device-notice'), false)
   assert.equal(css.includes('device-notice'), false)
