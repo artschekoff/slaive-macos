@@ -35,13 +35,13 @@ test('шапка не переносится: длинное имя источн
 
 test('полоса шлифовки и тост лежат поверх, а не добавляют строку', () => {
   assert.match(rule(css, '.refine-bar'), /position:\s*absolute/)
-  assert.match(rule(css, '.overlay-toast'), /position:\s*absolute/)
+  assert.match(rule(css, '.overlay-toasts'), /position:\s*absolute/)
   assert.match(rule(css, '.overlay-menu'), /position:\s*absolute/)
 })
 
 test('бейдж ON AIR снят', () => {
-  assert.equal(/onair|ON AIR/.test(read('Overlay.tsx')), false)
-  assert.equal(/onair/.test(css), false)
+  assert.equal(/onair|ON AIR/i.test(read('Overlay.tsx')), false)
+  assert.equal(/onair/i.test(css), false)
 })
 
 test('дорожка уровня 44px и поле 74px: каркас одной высоты во всех состояниях', () => {
@@ -87,4 +87,34 @@ test('редкое уходит под «⋯»: Follow, Journal, переспр�
 test('уведомление с Undo всплывает тостом и уходит само', () => {
   assert.match(overlay, /className="toast float overlay-toast"/)
   assert.match(overlay, /setTimeout\(\(\) => setReplaced\(null\), OVERLAY_TOAST_MS\)/)
+})
+
+test('шапка двигает окно, и у окна есть на это право', () => {
+  const chromeTag = overlay.match(/<div className="overlay-chrome"[^>]*>/)?.[0] ?? ''
+  assert.match(chromeTag, /data-tauri-drag-region/)
+  assert.match(overlay, /className="overlay-spring" data-tauri-drag-region/)
+  const caps = JSON.parse(readFileSync(new URL('../src-tauri/capabilities/default.json', import.meta.url), 'utf8'))
+  assert.ok(caps.permissions.includes('core:window:allow-start-dragging'))
+  assert.ok(caps.windows.includes('overlay'))
+})
+
+test('первый Escape закрывает меню, а не панель: и на всплытии, и в vim-экшене', () => {
+  assert.match(overlay, /if \(menuOpenRef\.current\) \{\s*setMenu\(false\)\s*return\s*\}/)
+  assert.match(overlay, /vimActionTargets\.onClose = \(\) => \(menuOpenRef\.current \? setMenu\(false\) : hideOverlay\(\)\)/)
+})
+
+test('плашки уведомлений не добавляют строк: ни одной в потоке, все в стопке поверх', () => {
+  assert.equal(overlay.includes('device-notice'), false)
+  assert.equal(css.includes('device-notice'), false)
+  const stack = overlay.slice(overlay.indexOf('overlay-toasts"'), overlay.indexOf('overlay-menu-scrim'))
+  for (const name of ['deviceNotice', 'limitNotice', 'retranscribeError', 'refineError', 'replacedNotice']) {
+    assert.ok(stack.includes(name), `${name} не в стопке`)
+  }
+})
+
+test('высота окна в конфиге совпадает с расчётом по стилям (line-height 1.45 у body)', () => {
+  const conf = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
+  const win = conf.app.windows.find((w: { label: string }) => w.label === 'overlay')
+  // 3 кромка + 39.95 шапка + 41 состояние + 53 дорожка + 90 поле + 48.4 кнопки
+  assert.equal(win.height, Math.ceil(3 + 39.95 + 41 + 53 + 90 + 48.4))
 })

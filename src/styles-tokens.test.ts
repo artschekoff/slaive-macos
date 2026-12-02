@@ -277,12 +277,40 @@ test('a local custom property is used only where it is declared, and the detecto
   assert.deepEqual(stray, [])
 })
 
-test('colour never fills a surface: --rec and --danger are never a background', () => {
+// Красный не заливает поверхность ни напрямую, ни через синоним (--danger,
+// компонентный алиас). Единственная законная красная «заливка» — столбик
+// дорожки записи: он красится currentColor, а красным делает его color у
+// .levels.rec. Чтобы это не стало лазейкой, оба конца закрыты именованным
+// списком: заливка currentColor/color-mix допустима только у селектора из
+// CURRENT_COLOUR_FILL, а красный в color — только у RED_TEXT_COLOUR. Оба
+// селектора обязаны существовать, иначе список протух. Цвет не разворачивается
+// статически: это считало бы каскад и сломалось бы на первом наследовании.
+const CURRENT_COLOUR_FILL = ['.overlay .level']
+const RED_TEXT_COLOUR = ['.overlay .levels.rec']
+
+test('colour never fills a surface: --rec and --danger are never a background, aliases included', () => {
+  const red = [...new Set([...aliasesOf('--rec'), ...aliasesOf('--danger')])]
   const fills = ['background', 'background-color'].flatMap((p) => findDeclarations(css, p))
-  const coloured = fills.filter((d) => /var\(--(rec|danger)\)/.test(d.value))
-  // Исключений нет: бейдж ON AIR, державший единственное, снят. Красные
-  // столбики дорожки заливаются currentColor, а не самим --rec.
-  assert.deepEqual(coloured.map((d) => d.selector), [])
+  assert.deepEqual(
+    fills.filter((d) => usesAny(d.value, red)).map((d) => d.selector),
+    [],
+  )
+})
+
+test('заливка currentColor или color-mix — только у закрытого списка, красный color — только у дорожки', () => {
+  const fills = ['background', 'background-color', 'background-image'].flatMap((p) => findDeclarations(css, p))
+  const dynamic = fills.filter((d) => /currentColor|color-mix\(/i.test(d.value)).map((d) => d.selector)
+  assert.deepEqual(dynamic.filter((sel) => !CURRENT_COLOUR_FILL.includes(sel)), [])
+  for (const sel of CURRENT_COLOUR_FILL) {
+    assert.ok(dynamic.includes(sel), `в списке ${sel}, но заливки currentColor у него нет`)
+  }
+  const redColour = findDeclarations(css, 'color')
+    .filter((d) => usesAny(d.value, aliasesOf('--rec')))
+    .map((d) => d.selector)
+  for (const sel of RED_TEXT_COLOUR) {
+    assert.ok(redColour.includes(sel), `в списке ${sel}, но красного color у него нет`)
+  }
+  assert.deepEqual(redColour.filter((sel) => !RED_TEXT_COLOUR.includes(sel)), [])
 })
 
 // Сплошная заливка акцентом ровно одна: --accent-2 красит только переключатель

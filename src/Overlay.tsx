@@ -1278,7 +1278,8 @@ export function Overlay() {
   // ref им не достать).
   useEffect(() => {
     vimActionTargets.onPaste = onPaste
-    vimActionTargets.onClose = () => hideOverlay()
+    // Первый Escape в normal-режиме закрывает открытое меню, а не панель.
+    vimActionTargets.onClose = () => (menuOpenRef.current ? setMenu(false) : hideOverlay())
   })
 
   // Единый глобальный обработчик клавиш — не на редакторе, а на window, но
@@ -1665,8 +1666,9 @@ export function Overlay() {
   return (
     // data-tauri-drag-region на корне: Tauri стартует перетаскивание только
     // когда нажатие пришлось РОВНО в элемент с атрибутом (event.target, не
-    // ближайший предок), поэтому любое пустое место панели — padding, зазоры
-    // между рядами — двигает окно, а всё интерактивное (кнопки, редактор,
+    // ближайший предок), поэтому двигают окно корень, шапка с её пружиной и
+    // строка статуса (зазоров между рядами у каркаса нет: gap 0, у рядов
+    // свои padding, и нажатие в них попадает в сам ряд), а всё интерактивное (кнопки, редактор,
     // дорожка с перемоткой) остаётся собой: нажатие в них попадает в ребёнка
     // без атрибута. Тот же атрибут стоит на «мёртвых» текстовых узлах ниже
     // (шапка и источник, строка статуса) — их собственные узлы иначе съели бы
@@ -1674,9 +1676,19 @@ export function Overlay() {
     // край панели — сама шапка.
     <div className="overlay chassis" ref={rootRef} data-tauri-drag-region>
       {/* Строка 1, шапка: ⚙ · источник · (пружина) · чип языка · чип перевода
-          · ✕. Шапка не переносится (nowrap), длинное имя источника режется
+          · ✕. Нужно право core:window:allow-start-dragging в capabilities. Шапка не переносится (nowrap), длинное имя источника режется
           многоточием, а не растит окно. Отдельной полосы перетаскивания больше
-          нет: за пустое место шапки (пружина, поля) окно двигает сама шапка. */}
+          нет: за пустое место шапки (пружина, поля) окно двигает сама шапка.
+          Позиция окна НЕ запоминается между запусками — `center: true` в
+          tauri.conf.json центрирует панель при каждом старте; перетаскивание
+          живёт, пока окно не пересоздано (панель скрывается, а не
+          закрывается, см. show_overlay/hide_overlay в commands.rs).
+          Центр — предсказуемое место, которое не окажется за пределами
+          экрана, если между запусками сменился монитор.
+          // ponytail: позиция окна не сохраняется на диск между запусками,
+          // усложнить до settings.json (как windowOpacity) с проверкой
+          // «координата всё ещё на каком-то экране» через
+          // availableMonitors(), когда пользователи попросят её помнить. */}
       <div className="overlay-chrome" data-tauri-drag-region>
         <button
           type="button"
@@ -1826,20 +1838,6 @@ export function Overlay() {
           <span className={`vim-mode vim-mode-${vimMode}`}>{vimMode.toUpperCase()}</span>
         )}
       </div>
-      {/* Микрофон подменён на умолчание, потому что сохранённого устройства
-          нет (см. rec:device-fallback в commands.rs). Не фаза ошибки —
-          запись идёт; но и не подсказка, которую можно не заметить: без неё
-          человек будет уверен, что диктует в iPhone.
-          ponytail: эти плашки (устройство, потолок, ошибки повтора и правки)
-          остались строками в потоке и редкими случаями растят окно; поверх
-          они закрыли бы поле, а плашки без «Dismiss» сами не уходят. Усложнять
-          до всплывающих, если они начнут встречаться чаще. */}
-      {deviceNotice && <div className="device-notice">{deviceNotice}</div>}
-      {/* Потолок накопленного звука выбран. Та же поверхность, что у подмены
-          микрофона, и по той же причине: запись и текст в порядке, но
-          происходящее нужно объяснить — молчаливый потолок хуже, чем его
-          отсутствие. */}
-      {limitNotice && <div className="device-notice">{limitNotice}</div>}
       {/* Строка 3, дорожка уровня: ▶ слева, гистограмма, время справа. Дорожка
           есть во всех состояниях и той же высоты: в записи живая и красная, в
           расшифровке замершая и приглушённая (.idle), в воспроизведении по ней
@@ -1910,23 +1908,6 @@ export function Overlay() {
           )}
         </div>
       </div>
-      {/* Повтор не удался. Та же поверхность, что у подмены микрофона и
-          потолка сессии, и по той же причине: текст на месте и работает,
-          сломалась только попытка его улучшить. Фазой ошибки это быть не
-          может — она увела бы и чип языка, и повторить попытку стало бы
-          нечем. */}
-      {retranscribeError && (
-        <div className="device-notice">
-          {retranscribeError} The text is unchanged.
-        </div>
-      )}
-      {/* ИИ-правка не удалась — та же поверхность и тот же довод, что у
-          retranscribeError: сырой текст на месте и работает. */}
-      {refineError && (
-        <div className="device-notice">
-          {refineError} The raw transcript is unchanged.
-        </div>
-      )}
       {/* Строка 5, кнопки: Paste · Copy · ⋯. Подпись и бейдж хоткея внутри
           кнопки не переносятся (.btn — nowrap). Open Settings (случай
           permissionPane) здесь не появляется: отказ в правах показывается
@@ -1954,18 +1935,60 @@ export function Overlay() {
           ⋯
         </button>
       </div>
-      {/* Строка возврата заменённого текста — всплывающий тост поверх кнопок:
-          высоту окна он не меняет и уходит сам (см. эффект с таймером). Не
-          ошибка: ничего не сломалось, текст заменён ровно так, как просили. */}
-      {replaced !== null && (
-        <div className="toast float overlay-toast">
-          <span>{replacedNotice}</span>
-          <div className="overlay-toast-actions">
-            <button onClick={onUndoReplace}>Undo</button>
-            <button onClick={() => setReplaced(null)}>Dismiss</button>
+      {/* Всплывающие плашки — стопкой поверх низа поля, над кнопками: окно
+          они не растят и полосу шлифовки не закрывают. Все с Dismiss.
+          Подмена микрофона (rec:device-fallback, см. commands.rs) — не фаза
+          ошибки: запись идёт, но без плашки человек будет уверен, что диктует
+          в iPhone; она приходит в начале КАЖДОЙ записи без сохранённого
+          устройства, поэтому в потоке её держать нельзя. Потолок накопленного
+          звука — та же поверхность: молчаливый потолок хуже его отсутствия.
+          Повтор или ИИ-правка не удались — текст на месте и работает, фазой
+          ошибки это быть не может (она увела бы чип языка). Строка возврата
+          заменённого текста — не ошибка: текст заменён ровно так, как просили;
+          уходит сама (эффект с таймером). */}
+      <div className="overlay-toasts">
+        {deviceNotice && (
+          <div className="toast float overlay-toast">
+            <span>{deviceNotice}</span>
+            <div className="overlay-toast-actions">
+              <button onClick={() => setDeviceNotice('')}>Dismiss</button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+        {limitNotice && (
+          <div className="toast float overlay-toast">
+            <span>{limitNotice}</span>
+            <div className="overlay-toast-actions">
+              <button onClick={() => setLimitNotice('')}>Dismiss</button>
+            </div>
+          </div>
+        )}
+        {retranscribeError && (
+          <div className="toast float overlay-toast">
+            <span>{retranscribeError} The text is unchanged.</span>
+            <div className="overlay-toast-actions">
+              <button onClick={() => setRetranscribeError('')}>Dismiss</button>
+            </div>
+          </div>
+        )}
+        {refineError && (
+          <div className="toast float overlay-toast">
+            <span>{refineError} The raw transcript is unchanged.</span>
+            <div className="overlay-toast-actions">
+              <button onClick={() => setRefineError('')}>Dismiss</button>
+            </div>
+          </div>
+        )}
+        {replaced !== null && (
+          <div className="toast float overlay-toast">
+            <span>{replacedNotice}</span>
+            <div className="overlay-toast-actions">
+              <button onClick={onUndoReplace}>Undo</button>
+              <button onClick={() => setReplaced(null)}>Dismiss</button>
+            </div>
+          </div>
+        )}
+      </div>
       {/* Меню «⋯»: редкое. Follow, Journal, «переспросить» (тот же селект, что
           под чипом языка) и роль диктора. Язык и перевод сюда не уходят: они
           молча меняют результат и остаются чипами на виду. Меню всегда в
