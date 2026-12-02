@@ -61,6 +61,31 @@ test('системная тема следует за ОС, когда поль�
 
 // «Системная» снимает атрибут (theme.ts). Без этого светлая ОС оставалась бы
 // без единого токена: блок [data-theme="light"] к ней не применим.
+// У :root:not([data-theme]) и :root:not([data-theme="light"]) специфичность
+// одинакова, победителя решает порядок в файле: светлый, @media, ручной тёмный.
+// Переставленный светлый блок оставил бы тёмную ОС без атрибута светлой, а
+// набор имён и значения при этом остались бы зелёными.
+test('порядок блоков: светлый, затем @media, затем ручной тёмный', () => {
+  const light = css.indexOf(':root:not([data-theme]) {')
+  const media = css.indexOf(MEDIA)
+  const dark = css.indexOf(DARK + ' {')
+  assert.ok(light >= 0 && media >= 0 && dark >= 0, 'не найден один из блоков')
+  assert.ok(light < media, 'светлый блок обязан стоять до @media')
+  assert.ok(media < dark, '@media обязан стоять до ручного тёмного')
+})
+
+// Синонимы старого моста указывают на градиенты (--surface, --drop), а color
+// градиента не принимает: объявление молча уходит в unset.
+test('в свойства, не принимающие градиент, не попадает токен-градиент', () => {
+  const gradients = ['--surface', '--bg', '--bg-raised', '--pop', '--page-wash', '--rim', '--rim-hot', '--gloss']
+  const colourOnly = ['color', 'border-color', 'outline-color', 'caret-color', 'fill', 'stroke',
+    'text-decoration-color', '-webkit-text-fill-color']
+  const bad = colourOnly
+    .flatMap((p) => findDeclarations(css, p))
+    .filter((d) => gradients.some((g) => new RegExp(`var\\(${g}\\)`).test(d.value)))
+  assert.deepEqual(bad, [])
+})
+
 test('без атрибута data-theme светлая ОС получает светлые токены', () => {
   assert.match(css, /:root:not\(\[data-theme\]\)\s*\{/)
 })
