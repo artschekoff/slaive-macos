@@ -38,8 +38,10 @@ const STATE_COLOUR: Record<string, RegExp> = {
   '.ok': /^var\(--(?:ink-2|ok-text)\)$/,
   '.warn': /^var\(--(?:ink-2|warn-text)\)$/,
   '.err': /^var\(--(?:danger|rec-text)\)$/,
-  // знак строки Setup: правило обязано быть (окно первого запуска), цвет — только роль «ok»
-  '.setup-row.ok .setup-mark': /^var\(--(?:ink-2|ok-text)\)$/,
+  // круглая метка строки Setup (<Mark>): правило обязано быть, цвет — только роль состояния
+  '.mark.ok': /^var\(--ok-text\)$/,
+  '.mark.warn': /^var\(--warn-text\)$/,
+  '.mark.err': /^var\(--rec-text\)$/,
 }
 
 test('a state carries a sign AND a word: colour is allowed, colour alone is not', () => {
@@ -75,12 +77,11 @@ test('state colours come only from the role tokens, and a state is never hidden'
 // внутри шаблона или имя класса, собранное из переменных.
 const STATE_CLASSES = ['ok', 'warn', 'err']
 
-// Записанное решение, а не промах регулярки: строка Setup получает ' ok'
-// именно так, и правило под него скоупнуто строкой (.setup-row.ok в
-// styles.css) — общего .ok оно не создаёт, знак там свой (✓), а цвет
-// нейтральный --ink-2. Разрешена пара «базовый класс .состояние», а не
-// класс сам по себе: ' err' на той же строке тест всё равно поймает.
-const ALLOWED_STATE_CLASSES = new Set(['setup-row.ok'])
+// Исключений нет: метку Setup (.mark.ok / .mark.err) печатает компонент Mark
+// из StateText.tsx, а не окно, как и остальные состояния. Разрешённая пара
+// «базовый класс .состояние» осталась механизмом на случай нового исключения,
+// но пуста — прежнее `setup-row.ok` ушло вместе со старым .setup-mark.
+const ALLOWED_STATE_CLASSES = new Set<string>()
 
 const templateStatic = (s: string) => s.replace(/\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, ' ')
 
@@ -128,14 +129,18 @@ test('message strips in the main window and history say their error with <Err>',
 })
 
 test('Setup marks are ✓ / ✕ / — and the ✓ and ✕ are the components’ own signs', () => {
-  const src = strip(read('SetupWindow.tsx'))
-  const m = src.match(/c\.ok\s*\?\s*'(.)'\s*:\s*c\.required\s*\?\s*'(.)'\s*:\s*'(.)'/)
-  assert.ok(m, 'нет тернарника знака строки')
+  const m = stateText.match(/MARK_SIGN\s*=\s*\{\s*ok:\s*'(.)',\s*err:\s*'(.)',\s*none:\s*'(.)'\s*\}/)
+  assert.ok(m, 'нет таблицы знаков метки MARK_SIGN')
   const [, ok, fail, optional] = m!
   assert.equal(new Set([ok, fail, optional]).size, 3)
   assert.equal(ok, glyphOf('Ok'))
   assert.equal(fail, glyphOf('Err'))
-  assert.match(src, /className="setup-mark"\s+role="img"\s+aria-label=/)
+  // у метки есть слово для читалки — иначе знак остаётся без слова
+  assert.match(stateText, /role="img"\s+aria-label=\{MARK_WORD\[state\]\}/)
+  assert.match(stateText, /MARK_WORD\s*=\s*\{\s*ok:\s*'[^']+',\s*err:\s*'[^']+',\s*none:\s*'[^']+'\s*\}/)
+  // окно состояние не выбирает цветом: оно отдаёт метке состояние, а знак печатает Mark
+  const setup = strip(read('SetupWindow.tsx'))
+  assert.match(setup, /<Mark state=\{c\.ok \? 'ok' : c\.required \? 'err' : 'none'\} \/>/)
 })
 
 test('the clear-history modal: danger text, danger confirm label, and no solid button', () => {

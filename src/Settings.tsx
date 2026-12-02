@@ -45,6 +45,7 @@ import {
 } from './action-tree'
 import { formatBytes } from './format'
 import { Ok, Warn, Err } from './StateText'
+import { Switch, Slider } from './SettingsControls'
 import { applyTheme, THEME_PREFERENCES, THEME_CHANGED_EVENT, type ThemePreference } from './theme'
 import { reduceDownload, progressLabel, summarize, type Download } from './download-progress'
 
@@ -522,93 +523,96 @@ export function Settings() {
 
   const audioSection = (
     <>
-      <label>
-        Input device
-        <div className="row-with-button">
-          <select
-            value={s.inputDevice ?? ''}
-            onChange={(e) => patch({ inputDevice: e.target.value || null })}
-          >
-            <option value="">
-              System default{devices.defaultDevice ? ` — ${devices.defaultDevice}` : ''}
-            </option>
-            {devices.devices.map((d) => (
-              <option key={d} value={d}>
-                {d}
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Input device</span>
+          <div className="row-with-button">
+            <select className="sel"
+              value={s.inputDevice ?? ''}
+              onChange={(e) => patch({ inputDevice: e.target.value || null })}
+            >
+              <option value="">
+                System default{devices.defaultDevice ? ` — ${devices.defaultDevice}` : ''}
               </option>
-            ))}
-            {savedDeviceMissing && (
-              <option value={savedDeviceMissing}>{savedDeviceMissing} — not connected</option>
-            )}
-          </select>
-          <button type="button" onClick={refreshDevices}>
-            Refresh
-          </button>
-        </div>
-      </label>
-      <p className="hint">
-        "System default" follows the system: change the input in macOS and Slaive follows along.
-        Picking a device by name pins recording to that one — an iPhone shows up here as an
-        ordinary microphone once macOS sees it. A device you plug in while this window is open
-        appears after Refresh; the choice applies to the next recording, never to one in progress.
-      </p>
-      {savedDeviceMissing && (
-        <Warn>
-          "{savedDeviceMissing}" isn't connected right now. Recordings use the system default
-          microphone until it comes back.
-        </Warn>
-      )}
-      {deviceError && <Err>{deviceError}</Err>}
+              {devices.devices.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+              {savedDeviceMissing && (
+                <option value={savedDeviceMissing}>{savedDeviceMissing} — not connected</option>
+              )}
+            </select>
+            <button type="button" className="btn" onClick={refreshDevices}>
+              Refresh
+            </button>
+          </div>
+        </label>
+        <p className="sub">
+          "System default" follows the system: change the input in macOS and Slaive follows along.
+          Picking a device by name pins recording to that one — an iPhone shows up here as an
+          ordinary microphone once macOS sees it. A device you plug in while this window is open
+          appears after Refresh; the choice applies to the next recording, never to one in progress.
+        </p>
+        {savedDeviceMissing && (
+          <Warn>
+            "{savedDeviceMissing}" isn't connected right now. Recordings use the system default
+            microphone until it comes back.
+          </Warn>
+        )}
+        {deviceError && <Err>{deviceError}</Err>}
+      </div>
 
-      <label className="check-row">
-        <input
-          type="checkbox"
-          checked={s.muteSystemAudio}
-          onChange={(e) => patch({ muteSystemAudio: e.target.checked })}
-        />
-        Mute system audio while recording
-      </label>
-      <p className="hint">
-        A playing video or music would end up in your dictation otherwise. The output is muted
-        for exactly the length of the recording and restored right after — only if Slaive muted
-        it itself: a volume you muted by hand stays muted. Applies to the next recording.
-      </p>
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Mute system audio while recording</span>
+          <Switch
+            checked={s.muteSystemAudio}
+            onChange={(muteSystemAudio) => patch({ muteSystemAudio })}
+          />
+        </label>
+        <p className="sub">
+          A playing video or music would end up in your dictation otherwise. The output is muted
+          for exactly the length of the recording and restored right after — only if Slaive muted
+          it itself: a volume you muted by hand stays muted. Applies to the next recording.
+        </p>
+      </div>
 
-      <label className="check-row">
-        <input
-          type="checkbox"
-          checked={s.highPassFilter}
-          onChange={(e) => patch({ highPassFilter: e.target.checked })}
-        />
-        High-pass filter (cut low-frequency rumble)
-      </label>
-      <p className="hint">
-        Removes everything below 80 Hz before speech detection and transcription — room rumble,
-        fans, desk thumps. Speech lives above that, so it loses nothing. The recording you play
-        back stays untouched. Applies to the next recording.
-      </p>
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">High-pass filter (cut low-frequency rumble)</span>
+          <Switch
+            checked={s.highPassFilter}
+            onChange={(highPassFilter) => patch({ highPassFilter })}
+          />
+        </label>
+        <p className="sub">
+          Removes everything below 80 Hz before speech detection and transcription — room rumble,
+          fans, desk thumps. Speech lives above that, so it loses nothing. The recording you play
+          back stays untouched. Applies to the next recording.
+        </p>
+      </div>
 
-      <label>
-        Microphone gain
-        <div className="slider-row">
-          <input
-            type="range"
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Microphone gain</span>
+          <Slider
             min={MIN_GAIN}
             max={MAX_GAIN}
             step={0.1}
             value={s.micGain}
-            onChange={(e) => patch({ micGain: Number(e.target.value) })}
+            format={(v) => `${v.toFixed(1)}×`}
+            onChange={(micGain) => patch({ micGain })}
           />
-          <span className="slider-value">{s.micGain.toFixed(1)}×</span>
-        </div>
-      </label>
-      <p className="hint">
-        Multiplies the audio before speech detection and transcription. A quiet microphone hurts
-        twice: whisper recognizes worse, and the voice activity detector may not see speech at all
-        and cut the whole recording. The level track in the panel keeps showing the raw signal, so
-        it still tells a quiet microphone apart from a dead one.
-      </p>
-      <p className="hint">{gainHint}</p>
+        </label>
+        <p className="sub">
+          Multiplies the audio before speech detection and transcription. A quiet microphone hurts
+          twice: whisper recognizes worse, and the voice activity detector may not see speech at all
+          and cut the whole recording. The level track in the panel keeps showing the raw signal, so
+          it still tells a quiet microphone apart from a dead one.
+        </p>
+        <p className="sub">{gainHint}</p>
+      </div>
     </>
   )
 
@@ -632,27 +636,27 @@ export function Settings() {
             {entry.state === 'active' && <span className="model-badge">In use</span>}
             <span className="model-size">{size}</span>
           </div>
-          <p className="hint">{entry.note}</p>
+          <p className="sub">{entry.note}</p>
           {downloading && modelDl && downloadIndicator(modelDl)}
         </div>
         <div className="model-actions" onClick={(e) => e.stopPropagation()}>
           {entry.state === 'missing' && (
-            <button type="button" disabled={busyId !== ''} onClick={() => onDownload(entry.id)}>
+            <button type="button" className="btn" disabled={busyId !== ''} onClick={() => onDownload(entry.id)}>
               {downloading ? 'Downloading…' : 'Download'}
             </button>
           )}
           {entry.state === 'downloaded' && (
             <>
-              <button type="button" onClick={() => onUseModel(entry)}>
+              <button type="button" className="btn" onClick={() => onUseModel(entry)}>
                 Use
               </button>
-              <button type="button" onClick={() => onDeleteModel(entry)}>
+              <button type="button" className="btn" onClick={() => onDeleteModel(entry)}>
                 Delete
               </button>
             </>
           )}
           {entry.state === 'active' && (
-            <button type="button" disabled title="Switch to another model first">
+            <button type="button" className="btn" disabled title="Switch to another model first">
               Delete
             </button>
           )}
@@ -681,11 +685,11 @@ export function Settings() {
               {formatBytes(catalog?.vad.diskBytes ?? catalog?.vad.sizeBytes ?? 0)}
             </span>
           </div>
-          <p className="hint">{catalog?.vad.note}</p>
+          <p className="sub">{catalog?.vad.note}</p>
           {vadDl && downloadIndicator(vadDl)}
         </div>
         <div className="model-actions">
-          <button type="button" onClick={onDownloadVad} disabled={vadBusy}>
+          <button type="button" className="btn" onClick={onDownloadVad} disabled={vadBusy}>
             {vadBusy ? 'Downloading…' : catalog?.vad.downloaded ? 'Re-download' : 'Download'}
           </button>
         </div>
@@ -703,23 +707,24 @@ export function Settings() {
 
   const recognitionSection = (
     <>
-      <label>
-        Transcription language
-        <select
-          value={s.language}
-          onChange={(e) => patch({ language: e.target.value as S['language'] })}
-        >
-          <option value="auto">Detect automatically</option>
-          <option value="ru">Russian</option>
-          <option value="en">English</option>
-        </select>
-      </label>
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Transcription language</span>
+          <select className="sel"
+            value={s.language}
+            onChange={(e) => patch({ language: e.target.value as S['language'] })}
+          >
+            <option value="auto">Detect automatically</option>
+            <option value="ru">Russian</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+      </div>
 
-      <label>
-        Speech detection threshold
-        <div className="slider-row">
-          <input
-            type="range"
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Speech detection threshold</span>
+          <Slider
             min={MIN_VAD_THRESHOLD}
             max={MAX_VAD_THRESHOLD}
             step={0.05}
@@ -727,41 +732,42 @@ export function Settings() {
             // Порог без модели VAD ни на что не влияет — ползунок неактивен,
             // пока модель не скачана, а не молча бесполезен.
             disabled={!s.vadModelPath}
-            onChange={(e) => patch({ vadThreshold: Number(e.target.value) })}
+            format={(v) => v.toFixed(2)}
+            onChange={(vadThreshold) => patch({ vadThreshold })}
           />
-          <span className="slider-value">{s.vadThreshold.toFixed(2)}</span>
-        </div>
-      </label>
-      <p className="hint">
-        How confident the detector has to be before it calls a stretch of audio speech. Lower means
-        it treats more sound as speech and cuts less; higher means stricter. Not the same thing as
-        microphone gain — that one changes the audio, this one only decides what counts as speech.{' '}
-        {!s.vadModelPath && 'Download the detector in Models to use it.'}
-      </p>
+        </label>
+        <p className="sub">
+          How confident the detector has to be before it calls a stretch of audio speech. Lower means
+          it treats more sound as speech and cuts less; higher means stricter. Not the same thing as
+          microphone gain — that one changes the audio, this one only decides what counts as speech.{' '}
+          {!s.vadModelPath && 'Download the detector in Models to use it.'}
+        </p>
+      </div>
 
       {/* Тот же редактор с Vim-биндингами, что в панели и главном окне, — не
           textarea: словарь правят так же, как правят список, а не так, как
           пишут фразу (/ для поиска термина, dd чтобы выбросить строку).
           Значение неуправляемое, компонент зеркалит документ сюда сам —
           почему именно так, см. DictionaryField.tsx. */}
-      <DictionaryField
-        initialValue={s.dictionary}
-        onChange={(dictionary) => patch({ dictionary })}
-      />
-      <p className="hint">
-        Say "задеплоим на Kubernetes" and whisper writes "Кубернетес". Put the words you say in
-        English here — one per line (or separated by commas, both work) — and they come back
-        spelled the way you typed them. An empty field passes nothing to whisper at all. The field
-        is a Vim editor and opens ready to type. Press <code>Esc</code> for commands —{' '}
-        <code>dd</code> to drop a term, <code>/</code> to search — and <code>i</code> to type again.
-      </p>
+      <div className="srow stack">
+        <DictionaryField
+          initialValue={s.dictionary}
+          onChange={(dictionary) => patch({ dictionary })}
+        />
+        <p className="sub">
+          Say "задеплоим на Kubernetes" and whisper writes "Кубернетес". Put the words you say in
+          English here — one per line (or separated by commas, both work) — and they come back
+          spelled the way you typed them. An empty field passes nothing to whisper at all. The field
+          is a Vim editor and opens ready to type. Press <code>Esc</code> for commands —{' '}
+          <code>dd</code> to drop a term, <code>/</code> to search — and <code>i</code> to type again.
+        </p>
       {/* Счётчик бюджета — единственное, что стоит между пользователем и
           тихой потерей терминов: whisper.cpp режет подсказку по 224 токенам
           С НАЧАЛА списка и молча. Показан всегда, а не только при
           переполнении: «сколько осталось» нужно знать ДО того, как дописал
           лишнее, а не после. Число — не оценка: его считает токенизатор самой
           модели (см. count_prompt_tokens). */}
-      <p className="hint dictionary-budget">
+      <p className="sub dictionary-budget">
         {budgetError ? (
           <Err>{budgetError}</Err>
         ) : budget === null ? (
@@ -780,6 +786,7 @@ export function Settings() {
           `Prompt budget: ${budget.tokens} of ${budget.max} tokens used.`
         )}
       </p>
+      </div>
 
       {/* Smart Replace — здесь, а не в AI: замены локальные, без сети (см.
           settings-sections.ts). Словарь выше учит whisper СЛЫШАТЬ термин,
@@ -804,13 +811,13 @@ export function Settings() {
             aria-label="Replacement text"
             onChange={(e) => patchReplace(r.id, { to: e.target.value })}
           />
-          <button type="button" onClick={() => removeReplace(r.id)}>
+          <button type="button" className="btn" onClick={() => removeReplace(r.id)}>
             Delete
           </button>
         </div>
       ))}
       <div className="download">
-        <button type="button" onClick={addReplace}>
+        <button type="button" className="btn" onClick={addReplace}>
           Add replacement
         </button>
       </div>
@@ -819,92 +826,102 @@ export function Settings() {
 
   const shortcutsSection = (
     <>
-      <label>
-        Hotkey
-        <ShortcutCapture
-          value={s.hotkey}
-          onChange={(accel) => patch({ hotkey: accel })}
-          requireModifier
-          modifierError={
-            'A global hotkey needs at least one modifier (Ctrl, Alt, Shift, or Cmd) — otherwise ' +
-            'it would capture this key in every app. Try a different combination.'
-          }
-          validate={conflictCheck('hotkey', validateHotkey)}
-        />
-      </label>
-      {s.hotkeyOk === false && (
-        <Err>The saved hotkey isn't active right now. Set a new one and save to fix it.</Err>
-      )}
-      <p className="hint">
-        Hold this combination to record. The default <code>Cmd + T</code> is "New Tab" in most apps
-        — a global hotkey intercepts it system-wide. Set a different combination above if that
-        conflicts with how you work.
-      </p>
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Hotkey</span>
+          <ShortcutCapture
+            value={s.hotkey}
+            onChange={(accel) => patch({ hotkey: accel })}
+            requireModifier
+            modifierError={
+              'A global hotkey needs at least one modifier (Ctrl, Alt, Shift, or Cmd) — otherwise ' +
+              'it would capture this key in every app. Try a different combination.'
+            }
+            validate={conflictCheck('hotkey', validateHotkey)}
+          />
+        </label>
+        {s.hotkeyOk === false && (
+          <Err>The saved hotkey isn't active right now. Set a new one and save to fix it.</Err>
+        )}
+        <p className="sub">
+          Hold this combination to record. The default <code>Cmd + T</code> is "New Tab" in most
+          apps — a global hotkey intercepts it system-wide. Set a different combination above if
+          that conflicts with how you work.
+        </p>
+      </div>
 
-      <label>
-        Capture selection
-        <ShortcutCapture
-          value={s.captureHotkey}
-          onChange={(accel) => patch({ captureHotkey: accel })}
-          requireModifier
-          modifierError={
-            'A global hotkey needs at least one modifier (Ctrl, Alt, Shift, or Cmd) — otherwise ' +
-            'it would capture this key in every app. Try a different combination.'
-          }
-          validate={conflictCheck('captureHotkey', validateHotkey)}
-        />
-      </label>
-      <p className="hint">
-        Select text in any app and press this to pull it into Slaive, where the AI actions can
-        work on it. The default <code>Ctrl + Cmd + Space</code> avoids Spotlight
-        (<code>Cmd + Space</code>) and input switching (<code>Ctrl + Space</code>). This needs the
-        same Accessibility permission as Paste.
-      </p>
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Capture selection</span>
+          <ShortcutCapture
+            value={s.captureHotkey}
+            onChange={(accel) => patch({ captureHotkey: accel })}
+            requireModifier
+            modifierError={
+              'A global hotkey needs at least one modifier (Ctrl, Alt, Shift, or Cmd) — otherwise ' +
+              'it would capture this key in every app. Try a different combination.'
+            }
+            validate={conflictCheck('captureHotkey', validateHotkey)}
+          />
+        </label>
+        <p className="sub">
+          Select text in any app and press this to pull it into Slaive, where the AI actions can
+          work on it. The default <code>Ctrl + Cmd + Space</code> avoids Spotlight
+          (<code>Cmd + Space</code>) and input switching (<code>Ctrl + Space</code>). This needs the
+          same Accessibility permission as Paste.
+        </p>
+      </div>
 
-      <label>
-        Paste shortcut
-        <ShortcutCapture
-          value={s.pasteShortcut}
-          onChange={(accel) => patch({ pasteShortcut: accel })}
-          validate={conflictCheck('pasteShortcut')}
-        />
-      </label>
-      <p className="hint">
-        Pressing this while the panel is open and has recognized text pastes it back into the app
-        you came from. Shown on the Paste button as a badge.
-      </p>
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Paste shortcut</span>
+          <ShortcutCapture
+            value={s.pasteShortcut}
+            onChange={(accel) => patch({ pasteShortcut: accel })}
+            validate={conflictCheck('pasteShortcut')}
+          />
+        </label>
+        <p className="sub">
+          Pressing this while the panel is open and has recognized text pastes it back into the app
+          you came from. Shown on the Paste button as a badge.
+        </p>
+      </div>
 
-      <label>
-        Copy shortcut
-        <ShortcutCapture
-          value={s.copyShortcut}
-          onChange={(accel) => patch({ copyShortcut: accel })}
-          validate={conflictCheck('copyShortcut')}
-        />
-      </label>
-      <p className="hint">
-        Pressing this while the panel is open and has recognized text copies it to the clipboard.
-        These two only work while the panel is focused — they don't register system-wide like the
-        hotkey above.
-      </p>
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Copy shortcut</span>
+          <ShortcutCapture
+            value={s.copyShortcut}
+            onChange={(accel) => patch({ copyShortcut: accel })}
+            validate={conflictCheck('copyShortcut')}
+          />
+        </label>
+        <p className="sub">
+          Pressing this while the panel is open and has recognized text copies it to the clipboard.
+          These two only work while the panel is focused — they don't register system-wide like the
+          hotkey above.
+        </p>
+      </div>
 
-      <label>
-        Follow shortcut
-        <ShortcutCapture
-          value={s.followShortcut}
-          onChange={(accel) => patch({ followShortcut: accel })}
-          requireModifier
-          modifierError={FOLLOW_MODIFIER_ERROR}
-          validate={conflictCheck('followShortcut')}
-        />
-      </label>
-      <p className="hint">
-        Hands the recognized text to the main window, where the AI actions live. Unlike Paste and
-        Copy this one needs a modifier: the panel catches it before the text field does, so a bare
-        key would stop reaching the editor at all. The default <code>Ctrl + F</code> takes{' '}
-        <code>Ctrl + F</code> away from Vim's page-forward in that field — there is nothing to page
-        through in a dictated phrase.
-      </p>
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Follow shortcut</span>
+          <ShortcutCapture
+            value={s.followShortcut}
+            onChange={(accel) => patch({ followShortcut: accel })}
+            requireModifier
+            modifierError={FOLLOW_MODIFIER_ERROR}
+            validate={conflictCheck('followShortcut')}
+          />
+        </label>
+        <p className="sub">
+          Hands the recognized text to the main window, where the AI actions live. Unlike Paste and
+          Copy this one needs a modifier: the panel catches it before the text field does, so a bare
+          key would stop reaching the editor at all. The default <code>Ctrl + F</code> takes{' '}
+          <code>Ctrl + F</code> away from Vim's page-forward in that field — there is nothing to page
+          through in a dictated phrase.
+        </p>
+      </div>
 
       <h2>Main window actions</h2>
       <p className="hint">
@@ -920,69 +937,76 @@ export function Settings() {
           тот список построен по узлам дерева действий (ActionShortcutKey), а
           Paste не действие меню и в дерево не входит — он отправляет готовый
           текст обратно в приложение-источник. */}
-      <label>
-        Paste
-        <ShortcutCapture
-          value={s.mainPasteShortcut}
-          onChange={(accel) => patch({ mainPasteShortcut: accel })}
-          requireModifier
-          modifierError={ACTION_MODIFIER_ERROR}
-          validate={conflictCheck('mainPasteShortcut')}
-        />
-      </label>
-      <p className="hint">
-        Sends the text in the main window back to the app you dictated from — the same place the
-        panel's Paste sends it. It has its own combination because the panel's default is a bare{' '}
-        <code>Enter</code>, and in the main window Enter belongs to the editor.
-      </p>
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Paste</span>
+          <ShortcutCapture
+            value={s.mainPasteShortcut}
+            onChange={(accel) => patch({ mainPasteShortcut: accel })}
+            requireModifier
+            modifierError={ACTION_MODIFIER_ERROR}
+            validate={conflictCheck('mainPasteShortcut')}
+          />
+        </label>
+        <p className="sub">
+          Sends the text in the main window back to the app you dictated from — the same place the
+          panel's Paste sends it. It has its own combination because the panel's default is a bare{' '}
+          <code>Enter</code>, and in the main window Enter belongs to the editor.
+        </p>
+      </div>
 
       {/* Copy главного окна — своя строка по той же причине, что и Paste
           выше: не пункт дерева действий, а действие над готовым текстом. */}
-      <label>
-        Copy
-        <ShortcutCapture
-          value={s.mainCopyShortcut}
-          onChange={(accel) => patch({ mainCopyShortcut: accel })}
-          requireModifier
-          modifierError={ACTION_MODIFIER_ERROR}
-          validate={conflictCheck('mainCopyShortcut')}
-        />
-      </label>
-      <p className="hint">
-        Copies the text in the main window to the clipboard. The default <code>Cmd + C</code>{' '}
-        matches the panel's Copy — one habit for both windows; they never listen at the same time.
-      </p>
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Copy</span>
+          <ShortcutCapture
+            value={s.mainCopyShortcut}
+            onChange={(accel) => patch({ mainCopyShortcut: accel })}
+            requireModifier
+            modifierError={ACTION_MODIFIER_ERROR}
+            validate={conflictCheck('mainCopyShortcut')}
+          />
+        </label>
+        <p className="sub">
+          Copies the text in the main window to the clipboard. The default <code>Cmd + C</code>{' '}
+          matches the panel's Copy — one habit for both windows; they never listen at the same time.
+        </p>
+      </div>
 
       {/* Accept — своя строка по той же причине, что и Paste выше: это шаг
           цикла применения, а не пункт дерева действий (ActionShortcutKey). */}
-      <label>
-        Accept
-        <ShortcutCapture
-          value={s.acceptShortcut}
-          onChange={(accel) => patch({ acceptShortcut: accel })}
-          requireModifier
-          modifierError={ACTION_MODIFIER_ERROR}
-          validate={conflictCheck('acceptShortcut')}
-        />
-      </label>
-      <p className="hint">
-        Makes the model's proposal the text for good. The default{' '}
-        <code>Shift + Cmd + Enter</code> is one notch stiffer than Paste's <code>Cmd + Enter</code>{' '}
-        on purpose: accepting replaces what you had, and the text that was there is then only
-        reachable through the editor's Undo.
-      </p>
-      <p className="hint">
-        Going back a menu level and cancelling a proposal are both <code>Esc</code>, and that one
-        can't be reassigned — it is the key every app uses for "get me out of here", and the main
-        window also needs it literally for leaving Vim's insert mode and for closing the
-        permission notice. Which of the two you get is written on screen: the <code>⎋</code> badge
-        sits on <code>← Back</code> while the menu is live, and moves to <code>Cancel</code> while
-        a request is running or a proposal is waiting for you.
-      </p>
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Accept</span>
+          <ShortcutCapture
+            value={s.acceptShortcut}
+            onChange={(accel) => patch({ acceptShortcut: accel })}
+            requireModifier
+            modifierError={ACTION_MODIFIER_ERROR}
+            validate={conflictCheck('acceptShortcut')}
+          />
+        </label>
+        <p className="sub">
+          Makes the model's proposal the text for good. The default{' '}
+          <code>Shift + Cmd + Enter</code> is one notch stiffer than Paste's <code>Cmd + Enter</code>{' '}
+          on purpose: accepting replaces what you had, and the text that was there is then only
+          reachable through the editor's Undo.
+        </p>
+        <p className="sub">
+          Going back a menu level and cancelling a proposal are both <code>Esc</code>, and that one
+          can't be reassigned — it is the key every app uses for "get me out of here", and the main
+          window also needs it literally for leaving Vim's insert mode and for closing the
+          permission notice. Which of the two you get is written on screen: the <code>⎋</code> badge
+          sits on <code>← Back</code> while the menu is live, and moves to <code>Cancel</code> while
+          a request is running or a proposal is waiting for you.
+        </p>
+      </div>
 
       {ACTION_SHORTCUT_ROWS.map(({ key, label }) => (
-        <label key={key}>
-          {label}
+        <div key={key} className="srow">
+        <label className="srow-main">
+          <span className="lb">{label}</span>
           <ShortcutCapture
             value={s[key]}
             // Приведение нужно только потому, что TS выводит у объекта с
@@ -995,6 +1019,7 @@ export function Settings() {
             modifierError={ACTION_MODIFIER_ERROR}
           />
         </label>
+        </div>
       ))}
     </>
   )
@@ -1006,74 +1031,83 @@ export function Settings() {
         never in the background, never just for opening this panel.
       </p>
 
-      <label>
-        Provider
-        <select
-          value={s.ai.provider}
-          onChange={(e) => {
-            const id = e.target.value
-            // Защита и на фронте: попытка выбрать нереализованного
-            // провайдера не проходит — `save_settings` всё равно бы её
-            // отклонила, но лучше не давать зайти в это состояние вовсе.
-            if (!isSelectable(aiProviders.find((p) => p.id === id))) return
-            patch({ ai: { ...s.ai, provider: id } })
-            setAiKeyDraft('')
-            setAiTestResult('')
-            setAiTestError('')
-          }}
-        >
-          {aiProviders.map((p) => (
-            <option key={p.id} value={p.id} disabled={!p.implemented}>
-              {p.label}
-              {!p.implemented ? ' — not implemented yet' : ''}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Provider</span>
+          <select className="sel"
+            value={s.ai.provider}
+            onChange={(e) => {
+              const id = e.target.value
+              // Защита и на фронте: попытка выбрать нереализованного
+              // провайдера не проходит — `save_settings` всё равно бы её
+              // отклонила, но лучше не давать зайти в это состояние вовсе.
+              if (!isSelectable(aiProviders.find((p) => p.id === id))) return
+              patch({ ai: { ...s.ai, provider: id } })
+              setAiKeyDraft('')
+              setAiTestResult('')
+              setAiTestError('')
+            }}
+          >
+            {aiProviders.map((p) => (
+              <option key={p.id} value={p.id} disabled={!p.implemented}>
+                {p.label}
+                {!p.implemented ? ' — not implemented yet' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
-      <label>
-        Model
-        <input
-          value={aiConfig.model}
-          placeholder={aiProviderInfo ? `e.g. ${aiProviderInfo.exampleModel}` : ''}
-          onChange={(e) => patchAiProvider(s.ai.provider, { model: e.target.value })}
-        />
-      </label>
+      <div className="srow stack">
+        <label className="srow-main">
+          <span className="lb">Model</span>
+          <input
+            value={aiConfig.model}
+            placeholder={aiProviderInfo ? `e.g. ${aiProviderInfo.exampleModel}` : ''}
+            onChange={(e) => patchAiProvider(s.ai.provider, { model: e.target.value })}
+          />
+        </label>
+      </div>
 
-      <label>
-        API key
-        <input
-          type="password"
-          value={aiKeyDraft}
-          placeholder={
-            s.aiKeySet[s.ai.provider] ? 'Key saved — enter a new one to replace it' : 'Not set'
-          }
-          onChange={(e) => setAiKeyDraft(e.target.value)}
-        />
-      </label>
-      {s.aiKeySet[s.ai.provider] ? (
-        <Ok>Key saved</Ok>
-      ) : (
-        <span className="hint">No key saved for this provider yet.</span>
-      )}
+      <div className="srow stack">
+        <label className="srow-main">
+          <span className="lb">API key</span>
+          <input
+            type="password"
+            value={aiKeyDraft}
+            placeholder={
+              s.aiKeySet[s.ai.provider] ? 'Key saved — enter a new one to replace it' : 'Not set'
+            }
+            onChange={(e) => setAiKeyDraft(e.target.value)}
+          />
+        </label>
+        {s.aiKeySet[s.ai.provider] ? (
+          <Ok>Key saved</Ok>
+        ) : (
+          <span className="sub">No key saved for this provider yet.</span>
+        )}
+      </div>
 
-      <label>
-        Base URL (optional)
-        <input
-          value={aiConfig.baseUrl ?? ''}
-          placeholder={aiProviderInfo ? `Default: ${aiProviderInfo.defaultBaseUrl}` : ''}
-          onChange={(e) => patchAiProvider(s.ai.provider, { baseUrl: e.target.value || null })}
-        />
-      </label>
-      <p className="hint">
-        Point this at anything that speaks the OpenAI chat completions protocol — OpenRouter,
-        Ollama, a local proxy. Leave empty to use the provider's default address.
-      </p>
+      <div className="srow stack">
+        <label className="srow-main">
+          <span className="lb">Base URL (optional)</span>
+          <input
+            value={aiConfig.baseUrl ?? ''}
+            placeholder={aiProviderInfo ? `Default: ${aiProviderInfo.defaultBaseUrl}` : ''}
+            onChange={(e) => patchAiProvider(s.ai.provider, { baseUrl: e.target.value || null })}
+          />
+        </label>
+        <p className="sub">
+          Point this at anything that speaks the OpenAI chat completions protocol — OpenRouter,
+          Ollama, a local proxy. Leave empty to use the provider's default address.
+        </p>
+      </div>
       <p className="ai-host">Requests go to: {aiHost}</p>
 
       <div className="download">
         <button
           type="button"
+          className="btn"
           onClick={onTestAiConnection}
           disabled={aiTestBusy || !aiProviderInfo?.implemented}
         >
@@ -1088,25 +1122,27 @@ export function Settings() {
           одном разделе читались бы как одна. Здесь это «что делают с уже
           распознанным текстом» — ровно подпись этого раздела. */}
       <h2>Translation languages</h2>
-      <label>
-        Languages
-        <textarea
-          className="dictionary"
-          rows={3}
-          value={s.translateLanguages}
-          placeholder={DEFAULT_TRANSLATE_LANGUAGES}
-          onChange={(e) => patch({ translateLanguages: e.target.value })}
-        />
-      </label>
-      <p className="hint">
-        The Translate menu in the main window is built from this list — one language per line, or
-        separated by commas. Plain names, the way you'd say them: the model understands "Spanish"
-        as well as any code. The first nine get <code>Cmd + 1</code> … <code>Cmd + 9</code> in the
-        order written here; a tenth and beyond still work, just without a number on the button.
-        Leaving the field empty means "not chosen", not "no languages": the menu falls back to{' '}
-        {DEFAULT_TRANSLATE_LANGUAGES}.
-      </p>
-      <p className="hint">Translate will offer: {translateMenuPreview}</p>
+      <div className="srow stack">
+        <label className="srow-main">
+          <span className="lb">Languages</span>
+          <textarea
+            className="dictionary"
+            rows={3}
+            value={s.translateLanguages}
+            placeholder={DEFAULT_TRANSLATE_LANGUAGES}
+            onChange={(e) => patch({ translateLanguages: e.target.value })}
+          />
+        </label>
+        <p className="sub">
+          The Translate menu in the main window is built from this list — one language per line, or
+          separated by commas. Plain names, the way you'd say them: the model understands "Spanish"
+          as well as any code. The first nine get <code>Cmd + 1</code> … <code>Cmd + 9</code> in the
+          order written here; a tenth and beyond still work, just without a number on the button.
+          Leaving the field empty means "not chosen", not "no languages": the menu falls back to{' '}
+          {DEFAULT_TRANSLATE_LANGUAGES}.
+        </p>
+        <p className="sub">Translate will offer: {translateMenuPreview}</p>
+      </div>
 
       {/* Роли диктора — в AI, а не в Recognition: whisper они не касаются
           вовсе, это второй проход ПО УЖЕ РАСПОЗНАННОМУ тексту через того же
@@ -1121,33 +1157,37 @@ export function Settings() {
       </p>
       {s.dictorRoles.map((role) => (
         <div key={role.id} className="role-card">
-          <label>
-            Role name
-            <div className="row-with-button">
-              <input
-                value={role.name}
-                placeholder="e.g. Programmer"
-                onChange={(e) => patchRole(role.id, { name: e.target.value })}
+          <div className="srow stack">
+            <label className="srow-main">
+              <span className="lb">Role name</span>
+              <div className="row-with-button">
+                <input
+                  value={role.name}
+                  placeholder="e.g. Programmer"
+                  onChange={(e) => patchRole(role.id, { name: e.target.value })}
+                />
+                <button type="button" className="btn" onClick={() => removeRole(role.id)}>
+                  Delete
+                </button>
+              </div>
+            </label>
+          </div>
+          <div className="srow stack">
+            <label className="srow-main">
+              <span className="lb">Prompt</span>
+              <textarea
+                className="dictionary"
+                rows={3}
+                value={role.prompt}
+                placeholder="Who is speaking and what terms to expect — e.g. I'm a programmer; fix misheard tech terms like git, Kubernetes, endpoint."
+                onChange={(e) => patchRole(role.id, { prompt: e.target.value })}
               />
-              <button type="button" onClick={() => removeRole(role.id)}>
-                Delete
-              </button>
-            </div>
-          </label>
-          <label>
-            Prompt
-            <textarea
-              className="dictionary"
-              rows={3}
-              value={role.prompt}
-              placeholder="Who is speaking and what terms to expect — e.g. I'm a programmer; fix misheard tech terms like git, Kubernetes, endpoint."
-              onChange={(e) => patchRole(role.id, { prompt: e.target.value })}
-            />
-          </label>
+            </label>
+          </div>
         </div>
       ))}
       <div className="download">
-        <button type="button" onClick={addRole}>
+        <button type="button" className="btn" onClick={addRole}>
           Add role
         </button>
       </div>
@@ -1171,6 +1211,7 @@ export function Settings() {
             onChange={(e) => patchAppRole(r.id, { app: e.target.value })}
           />
           <select
+            className="sel"
             value={r.roleId}
             aria-label="Role for this app"
             onChange={(e) => patchAppRole(r.id, { roleId: e.target.value })}
@@ -1184,13 +1225,13 @@ export function Settings() {
               </option>
             ))}
           </select>
-          <button type="button" onClick={() => removeAppRole(r.id)}>
+          <button type="button" className="btn" onClick={() => removeAppRole(r.id)}>
             Delete
           </button>
         </div>
       ))}
       <div className="download">
-        <button type="button" onClick={addAppRole}>
+        <button type="button" className="btn" onClick={addAppRole}>
           Add binding
         </button>
       </div>
@@ -1200,62 +1241,65 @@ export function Settings() {
           поле, не файловый диалог — тянуть плагин диалогов ради одного
           пути незачем (см. дизайн фичи). */}
       <h2>Journal</h2>
-      <label>
-        Journal file
-        <input
-          value={s.journalPath}
-          placeholder="/Users/you/Documents/journal.md"
-          onChange={(e) => patch({ journalPath: e.target.value })}
-        />
-      </label>
-      <p className="hint">
-        A Journal button appears in the panel when a path is set. It appends the transcript to
-        this markdown file with a timestamp — new entries go to the end, nothing else in the file
-        is touched. Point it at your Obsidian daily-notes file or any .md you keep. Leave empty
-        to turn the feature off.
-      </p>
+      <div className="srow stack">
+        <label className="srow-main">
+          <span className="lb">Journal file</span>
+          <input
+            value={s.journalPath}
+            placeholder="/Users/you/Documents/journal.md"
+            onChange={(e) => patch({ journalPath: e.target.value })}
+          />
+        </label>
+        <p className="sub">
+          A Journal button appears in the panel when a path is set. It appends the transcript to
+          this markdown file with a timestamp — new entries go to the end, nothing else in the file
+          is touched. Point it at your Obsidian daily-notes file or any .md you keep. Leave empty
+          to turn the feature off.
+        </p>
+      </div>
     </>
   )
 
   const appearanceSection = (
     <>
-      <label>
-        Theme
-        <div className="row-with-button">
-          <select
-            value={s.theme}
-            onChange={(e) => {
-              const theme = e.target.value as ThemePreference
-              patch({ theme })
-              // Красим окна сразу, до Save: как и с прозрачностью, тему
-              // судят глазом. Своё окно красим напрямую, а не только через
-              // событие: если emit откажет, то, где пользователь только что
-              // выбрал, перекраситься обязано. Остальные окна не
-              // пересоздаются, так что без события остались бы старой темы
-              // до перезапуска; слушатель у каждого в main.tsx.
-              applyTheme(document.documentElement, theme)
-              emit(THEME_CHANGED_EVENT, theme).catch(() => {})
-            }}
-          >
-            {THEME_PREFERENCES.map((t) => (
-              <option key={t} value={t}>
-                {THEME_LABELS[t]}
-              </option>
-            ))}
-          </select>
-        </div>
-      </label>
-      <label>
-        Window opacity
-        <div className="slider-row">
-          <input
-            type="range"
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Theme</span>
+          <div className="row-with-button">
+            <select className="sel"
+              value={s.theme}
+              onChange={(e) => {
+                const theme = e.target.value as ThemePreference
+                patch({ theme })
+                // Красим окна сразу, до Save: как и с прозрачностью, тему
+                // судят глазом. Своё окно красим напрямую, а не только через
+                // событие: если emit откажет, то, где пользователь только что
+                // выбрал, перекраситься обязано. Остальные окна не
+                // пересоздаются, так что без события остались бы старой темы
+                // до перезапуска; слушатель у каждого в main.tsx.
+                applyTheme(document.documentElement, theme)
+                emit(THEME_CHANGED_EVENT, theme).catch(() => {})
+              }}
+            >
+              {THEME_PREFERENCES.map((t) => (
+                <option key={t} value={t}>
+                  {THEME_LABELS[t]}
+                </option>
+              ))}
+            </select>
+          </div>
+        </label>
+      </div>
+      <div className="srow">
+        <label className="srow-main">
+          <span className="lb">Window opacity</span>
+          <Slider
             min={MIN_WINDOW_OPACITY}
             max={MAX_WINDOW_OPACITY}
             step={0.05}
             value={s.windowOpacity}
-            onChange={(e) => {
-              const windowOpacity = Number(e.target.value)
+            format={(v) => `${Math.round(v * 100)}%`}
+            onChange={(windowOpacity) => {
               patch({ windowOpacity })
               // Применяем на лету, отдельной командой, ДО Save: настройку
               // судят глазом, и цикл «выставил вслепую → сохранил →
@@ -1266,20 +1310,19 @@ export function Settings() {
               setWindowOpacity(windowOpacity).catch(() => {})
             }}
           />
-          <span className="slider-value">{Math.round(s.windowOpacity * 100)}%</span>
-        </div>
-      </label>
-      <p className="hint">
-        How much of what's behind Slaive shows through. This is the window's own opacity, so it
-        covers everything — the panel, the main window, the settings window, title bars and all —
-        and it takes effect as you drag, before you save.
-      </p>
-      <p className="hint">
-        It stops at 50% on purpose. Below that, text stops reading against a busy wallpaper and the
-        level track in the panel stops telling a denied microphone apart from a quiet room — which
-        is the one thing that track is there for. At 100% nothing shows through at all: the panel's
-        case is opaque by design, so this setting is the only thing that makes it see-through.
-      </p>
+        </label>
+        <p className="sub">
+          How much of what's behind Slaive shows through. This is the window's own opacity, so it
+          covers everything — the panel, the main window, the settings window, title bars and all —
+          and it takes effect as you drag, before you save.
+        </p>
+        <p className="sub">
+          It stops at 50% on purpose. Below that, text stops reading against a busy wallpaper and the
+          level track in the panel stops telling a denied microphone apart from a quiet room — which
+          is the one thing that track is there for. At 100% nothing shows through at all: the panel's
+          case is opaque by design, so this setting is the only thing that makes it see-through.
+        </p>
+      </div>
     </>
   )
 
@@ -1300,7 +1343,7 @@ export function Settings() {
       {license?.state !== 'licensed' && (
         <>
           <div className="download">
-            <button type="button" className="primary" onClick={() => void openBuyPage()}>
+            <button type="button" className="btn primary" onClick={() => void openBuyPage()}>
               Buy a license…
             </button>
           </div>
@@ -1310,8 +1353,9 @@ export function Settings() {
             can always build it yourself for free. Buying the official signed build is what keeps
             the project alive.
           </p>
-          <label>
-            License key
+          <div className="srow stack">
+          <label className="srow-main">
+            <span className="lb">License key</span>
             <div className="row-with-button">
               <input
                 value={licenseKeyDraft}
@@ -1320,6 +1364,7 @@ export function Settings() {
               />
               <button
                 type="button"
+                className="btn"
                 disabled={!licenseKeyDraft.trim()}
                 onClick={onActivateLicense}
               >
@@ -1327,7 +1372,8 @@ export function Settings() {
               </button>
             </div>
           </label>
-          {licenseError && <p className="hint"><Err>{licenseError}</Err></p>}
+          {licenseError && <p className="sub"><Err>{licenseError}</Err></p>}
+          </div>
         </>
       )}
     </>
@@ -1397,7 +1443,7 @@ export function Settings() {
         </header>
         <div className="settings-body">{BODY[current.id]}</div>
         <footer className="settings-foot">
-          <button className="primary" type="button" onClick={onSave}>
+          <button className="btn primary" type="button" onClick={onSave}>
             Save
           </button>
           {saved && <Ok>Saved</Ok>}

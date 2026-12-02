@@ -9,6 +9,7 @@
 // OK — она пишет маркер на диск, и с этого момента окно навсегда становится
 // обычной диагностикой без поздравлений (см. setup_mark_complete в commands.rs).
 import { useEffect, useRef, useState } from 'react'
+import { Mark } from './StateText'
 import { hideSetupWindow, resolveSetup, setupMarkComplete, setupReport, type SetupReport } from './api'
 
 export function SetupWindow() {
@@ -59,14 +60,14 @@ export function SetupWindow() {
   // Онбординг дозрел: всё обязательное помечено ✓ и маркер ещё не записан.
   if (report && report.initial && allRequiredOk) {
     return (
-      <div className="settings chassis chassis-flush setup setup-done">
+      <div className="chassis chassis-flush setup setup-done">
         <h1>You're set up</h1>
         <p className="hint">
           Everything Slaive needs is in place. Press the global hotkey in any app, speak, release
           — the text appears where you were typing. This window won't bother you again.
         </p>
         <div className="download">
-          <button type="button" className="primary" onClick={() => void setupMarkComplete()}>
+          <button type="button" className="btn primary" onClick={() => void setupMarkComplete()}>
             OK
           </button>
         </div>
@@ -75,7 +76,7 @@ export function SetupWindow() {
   }
 
   return (
-    <div className="settings chassis chassis-flush setup">
+    <div className="chassis chassis-flush setup">
       <h1>Setup check</h1>
       <p className="hint">
         {checks === null
@@ -85,21 +86,16 @@ export function SetupWindow() {
             : 'A few things need attention before dictation works end to end.'}
       </p>
       {checks?.map((c) => (
-        <div key={c.id} className={`setup-row${c.ok ? ' ok' : c.required ? ' fail' : ''}`}>
-          {/* Знак — не только картинка: у него есть слово для чтения с экрана. */}
-          <span
-            className="setup-mark"
-            role="img"
-            aria-label={c.ok ? 'Done' : c.required ? 'Needs attention' : 'Optional'}
-          >
-            {c.ok ? '✓' : c.required ? '✕' : '—'}
-          </span>
+        <div key={c.id} className="setup-row">
+          {/* Знак — не только картинка: у него есть слово для чтения с экрана
+              (см. Mark). */}
+          <Mark state={c.ok ? 'ok' : c.required ? 'err' : 'none'} />
           <div className="setup-text">
             <div className="setup-title">{c.title}</div>
-            <div className="hint">{c.detail}</div>
+            <div className="setup-detail">{c.detail}</div>
           </div>
           {c.action && (
-            <button type="button" onClick={() => void resolveSetup(c.id).then(refresh)}>
+            <button type="button" className="btn" onClick={() => void resolveSetup(c.id).then(refresh)}>
               {c.action}
             </button>
           )}

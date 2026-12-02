@@ -72,18 +72,31 @@ export function ShortcutCapture({
   }, [capturing, requireModifier, modifierError, validate, onChange])
 
   return (
-    <>
+    <span className="capture">
+      {/* Комбинация — плашками, по одной на клавишу (Stylebook, «Плашка
+          хоткея»). Слово для читалки — целиком, как раньше: «Cmd + C». */}
       <button
         type="button"
         className={`hotkey-capture ${capturing ? 'recording' : ''}`}
+        aria-label={capturing ? undefined : displayShortcut(value)}
         onClick={() => {
           setError('')
           setCapturing(true)
         }}
       >
-        {capturing ? 'Press any key combination…' : displayShortcut(value)}
+        {capturing ? (
+          'Press any key combination…'
+        ) : (
+          <span className="hk">
+            {displayShortcut(value)
+              .split(' + ')
+              .map((key, i) => (
+                <span key={i}>{key}</span>
+              ))}
+          </span>
+        )}
       </button>
       {error && <Err>{error}</Err>}
-    </>
+    </span>
   )
 }
