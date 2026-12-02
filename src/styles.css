@@ -769,6 +769,9 @@ button.primary { align-self: flex-start; }
 .setup-row:last-of-type { border-bottom: none; }
 .setup-text { flex: 1; min-width: 0; }
 .setup-title { font-size: 12.5px; color: var(--ink); }
+/* Исход проверки словом — та же подпись, что у читалки (MARK_WORD): цвет и
+   знак подкрепляют слово, а не заменяют его. */
+.setup-state { font-size: 11.5px; color: var(--ink-2); }
 .setup-detail {
   margin-top: var(--gap-1);
   font-size: 11.5px;
@@ -1870,18 +1873,14 @@ select.sel {
   border: 1px solid var(--ctl-line);
 }
 .mark.ok,
-.mark.warn,
 .mark.err { font-size: 10px; }
 .mark.ok { color: var(--ok-text); }
-.mark.warn { color: var(--warn-text); }
 .mark.err {
   color: var(--rec-text);
   border-color: var(--rec-line);
 }
-.mark.ok,
-.mark.warn { border-color: transparent; }
-.mark.ok::before,
-.mark.warn::before {
+.mark.ok { border-color: transparent; }
+.mark.ok::before {
   content: '';
   position: absolute;
   inset: -1px;

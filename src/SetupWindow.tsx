@@ -9,7 +9,7 @@
 // OK — она пишет маркер на диск, и с этого момента окно навсегда становится
 // обычной диагностикой без поздравлений (см. setup_mark_complete в commands.rs).
 import { useEffect, useRef, useState } from 'react'
-import { Mark } from './StateText'
+import { Mark, MarkWord } from './StateText'
 import { hideSetupWindow, resolveSetup, setupMarkComplete, setupReport, type SetupReport } from './api'
 
 export function SetupWindow() {
@@ -43,6 +43,8 @@ export function SetupWindow() {
     return () => clearInterval(id)
   }, [])
 
+  const state = (c: { ok: boolean; required: boolean }) =>
+    c.ok ? ('ok' as const) : c.required ? ('err' as const) : ('none' as const)
   const checks = report?.checks ?? null
   const allRequiredOk = checks?.every((c) => c.ok || !c.required) ?? false
 
@@ -87,11 +89,12 @@ export function SetupWindow() {
       </p>
       {checks?.map((c) => (
         <div key={c.id} className="setup-row">
-          {/* Знак — не только картинка: у него есть слово для чтения с экрана
-              (см. Mark). */}
-          <Mark state={c.ok ? 'ok' : c.required ? 'err' : 'none'} />
+          {/* Знак и слово исхода — оба на экране (см. Mark, MarkWord). */}
+          <Mark state={state(c)} />
           <div className="setup-text">
-            <div className="setup-title">{c.title}</div>
+            <div className="setup-title">
+              {c.title} · <MarkWord state={state(c)} />
+            </div>
             <div className="setup-detail">{c.detail}</div>
           </div>
           {c.action && (

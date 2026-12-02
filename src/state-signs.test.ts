@@ -40,7 +40,6 @@ const STATE_COLOUR: Record<string, RegExp> = {
   '.err': /^var\(--(?:danger|rec-text)\)$/,
   // круглая метка строки Setup (<Mark>): правило обязано быть, цвет — только роль состояния
   '.mark.ok': /^var\(--ok-text\)$/,
-  '.mark.warn': /^var\(--warn-text\)$/,
   '.mark.err': /^var\(--rec-text\)$/,
 }
 
@@ -135,12 +134,15 @@ test('Setup marks are ✓ / ✕ / — and the ✓ and ✕ are the components’ 
   assert.equal(new Set([ok, fail, optional]).size, 3)
   assert.equal(ok, glyphOf('Ok'))
   assert.equal(fail, glyphOf('Err'))
-  // у метки есть слово для читалки — иначе знак остаётся без слова
-  assert.match(stateText, /role="img"\s+aria-label=\{MARK_WORD\[state\]\}/)
   assert.match(stateText, /MARK_WORD\s*=\s*\{\s*ok:\s*'[^']+',\s*err:\s*'[^']+',\s*none:\s*'[^']+'\s*\}/)
-  // окно состояние не выбирает цветом: оно отдаёт метке состояние, а знак печатает Mark
+  // исход — словом НА ЭКРАНЕ: MarkWord печатает MARK_WORD в обычном тексте, а не в
+  // aria-label; и окно ставит его рядом с названием строки, с тем же состоянием, что у метки
+  assert.match(stateText, /<span className="setup-state">\{MARK_WORD\[state\]\}<\/span>/)
+  assert.doesNotMatch(stateText, /aria-label=\{MARK_WORD/)
   const setup = strip(read('SetupWindow.tsx'))
-  assert.match(setup, /<Mark state=\{c\.ok \? 'ok' : c\.required \? 'err' : 'none'\} \/>/)
+  assert.match(setup, /c\.ok \? \('ok' as const\) : c\.required \? \('err' as const\) : \('none' as const\)/)
+  assert.match(setup, /<Mark state=\{state\(c\)\} \/>/)
+  assert.match(setup, /<MarkWord state=\{state\(c\)\} \/>/)
 })
 
 test('the clear-history modal: danger text, danger confirm label, and no solid button', () => {
@@ -152,4 +154,18 @@ test('the clear-history modal: danger text, danger confirm label, and no solid b
   assert.match(modal, /className="modal-confirm-danger"/)
   const classes = [...modal.matchAll(/className="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/))
   assert.ok(!classes.includes('primary'), 'в модалке есть сплошная кнопка .primary')
+})
+
+// Мёртвого CSS, который держит тест, быть не должно: у метки столько цветовых
+// правил, сколько состояний у компонента Mark (none — без класса).
+test('every .mark.<state> rule has a state in Mark, and no state lacks its rule', () => {
+  const m = stateText.match(/MARK_SIGN\s*=\s*\{([^}]*)\}/)
+  assert.ok(m, 'нет MARK_SIGN')
+  const states = [...m![1].matchAll(/(\w+):/g)].map((x) => x[1]).filter((s) => s !== 'none')
+  const inCss = [
+    ...new Set(
+      [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.mark\.(\w+)/g)].map((x) => x[1]),
+    ),
+  ].sort()
+  assert.deepEqual(inCss, [...states].sort())
 })
