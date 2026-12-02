@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
+import { findDeclarations } from './css-tokens.ts'
 
 // Node не грузит .tsx (ERR_UNKNOWN_FILE_EXTENSION), поэтому компоненты не
 // рендерятся, а разбираются по исходнику — без комментариев и по телам функций,
@@ -25,6 +26,39 @@ function glyphOf(name: 'Ok' | 'Warn' | 'Err'): string {
 test('the three states print three different signs, so none relies on colour', () => {
   const signs = [glyphOf('Ok'), glyphOf('Warn'), glyphOf('Err')]
   assert.equal(new Set(signs).size, 3, signs.join(' '))
+})
+
+// «Холодная кромка» красит состояния: --ok-text, --warn-text, --rec-text. Это
+// не отменяет прежнего правила, а сдвигает его: цвет теперь законен, но не
+// единственный носитель смысла. Состояние обязано нести знак И слово — иначе
+// оно пропадёт для дальтоника и в монохромном режиме. Проверяется не отсутствие
+// цвета, а то, что рядом с ним есть знак и слово.
+const css = read('styles.css')
+const STATE_COLOUR: Record<string, RegExp> = {
+  '.ok': /^var\(--(?:ink-2|ok-text)\)$/,
+  '.warn': /^var\(--(?:ink-2|warn-text)\)$/,
+  '.err': /^var\(--(?:danger|rec-text)\)$/,
+}
+
+test('a state carries a sign AND a word: colour is allowed, colour alone is not', () => {
+  for (const name of ['Ok', 'Warn', 'Err'] as const) {
+    // знак — не буква и не цифра: он должен читаться без цвета
+    assert.match(glyphOf(name), /^[^\p{L}\p{N}\s]$/u, `${name}: знак — не символ`)
+    // слово — children в том же span: glyphOf уже требует «знак {children}»
+  }
+})
+
+test('state colours come only from the role tokens, and a state is never hidden', () => {
+  for (const [sel, allowed] of Object.entries(STATE_COLOUR)) {
+    const colour = findDeclarations(css, 'color').filter((d) => d.selector === sel)
+    assert.equal(colour.length, 1, `нет правила ${sel} с color`)
+    assert.match(colour[0].value, allowed, sel)
+    const hides = ['display', 'visibility', 'font-size', 'opacity', 'content']
+      .flatMap((p) => findDeclarations(css, p))
+      .filter((d) => d.selector === sel)
+      .filter((d) => /^(?:none|hidden|0|0px|0\.?0*)$/.test(d.value))
+    assert.deepEqual(hides, [], `${sel} прячет состояние`)
+  }
 })
 
 // className пишут в двух формах: "строкой" и {выражением}. Вторая — ровно та,
