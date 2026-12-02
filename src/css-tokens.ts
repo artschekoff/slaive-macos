@@ -227,15 +227,20 @@ export function findDeclarations(css: string, prop: string): Declaration[] {
   return parse(css).filter((d) => d.prop === wanted)
 }
 
+/**
+ * Литералы цвета вне исключённых селекторов. `ignore` сверяется с селектором
+ * ЦЕЛИКОМ (каждая часть списка через запятую, пробелы схлопнуты), а не подстрокой:
+ * `:root[data-theme="dark"] .hint` — правило компонента, а не блок токенов, и
+ * подстрока `:root` его раньше пропускала.
+ */
 export function findColorLiterals(
   css: string,
   opts: { ignore?: readonly string[] } = {},
 ): Declaration[] {
-  const ignore = opts.ignore ?? []
+  const ignore = new Set((opts.ignore ?? []).map((s) => s.trim().replace(/\s+/g, ' ')))
+  const ignored = (selector: string) =>
+    selector.split(',').every((part) => ignore.has(part.trim().replace(/\s+/g, ' ')))
   return parse(css).filter(
-    (d) =>
-      COLOR_PROPS.test(d.prop) &&
-      isColorLiteral(d.value) &&
-      !ignore.some((s) => d.selector.includes(s)),
+    (d) => COLOR_PROPS.test(d.prop) && isColorLiteral(d.value) && !ignored(d.selector),
   )
 }

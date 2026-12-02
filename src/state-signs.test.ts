@@ -38,6 +38,8 @@ const STATE_COLOUR: Record<string, RegExp> = {
   '.ok': /^var\(--(?:ink-2|ok-text)\)$/,
   '.warn': /^var\(--(?:ink-2|warn-text)\)$/,
   '.err': /^var\(--(?:danger|rec-text)\)$/,
+  // знак строки Setup: правило обязано быть (окно первого запуска), цвет — только роль «ok»
+  '.setup-row.ok .setup-mark': /^var\(--(?:ink-2|ok-text)\)$/,
 }
 
 test('a state carries a sign AND a word: colour is allowed, colour alone is not', () => {

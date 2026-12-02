@@ -24,7 +24,7 @@ test('a shadow built only from variables is not a literal', () => {
   assert.deepEqual(findColorLiterals(css), [])
 })
 
-test('ignore skips by selector substring', () => {
+test('ignore skips by whole selector', () => {
   const css = `.keep { color: #111 } .drop-me { color: #222 }`
   assert.deepEqual(findColorLiterals(css, { ignore: ['.drop-me'] }).map((d) => d.value), ['#111'])
 })
@@ -90,4 +90,15 @@ test('findBlocks: вложенный блок знает родителя, по�
 test('findAllDeclarations отдаёт объявления без комментариев', () => {
   const css = '.a { /* color: red; */ margin: 0 }'
   assert.deepEqual(findAllDeclarations(css), [{ selector: '.a', prop: 'margin', value: '0' }])
+})
+
+test('ignore не пропускает потомка исключённого селектора', () => {
+  const css = ':root[data-theme="dark"] { --a: #111 } :root[data-theme="dark"] .hint { color: #fff }'
+  const found = findColorLiterals(css, { ignore: [':root[data-theme="dark"]'] })
+  assert.deepEqual(found.map((d) => d.selector), [':root[data-theme="dark"] .hint'])
+})
+
+test('ignore понимает список селекторов через запятую', () => {
+  const css = ':root[data-theme="light"],\n:root:not([data-theme]) { --a: #111 }'
+  assert.deepEqual(findColorLiterals(css, { ignore: [':root[data-theme="light"]', ':root:not([data-theme])'] }), [])
 })

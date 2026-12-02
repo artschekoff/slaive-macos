@@ -38,6 +38,10 @@ const DARK = ':root[data-theme="dark"]'
 const MEDIA = '@media (prefers-color-scheme: dark)'
 const MEDIA_DARK = ':root:not([data-theme="light"])'
 
+// Блок токенов — это ровно эти селекторы целиком. `:root[…] .что-то` — уже
+// правило компонента, и литерал в нём ошибка.
+const TOKEN_BLOCK_SELECTORS = [':root', LIGHT, ':root:not([data-theme])', DARK, MEDIA_DARK]
+
 const BLOCKS = findBlocks(css)
 
 // Блок по точному селектору (один из списка через запятую), а не по подстроке
@@ -202,7 +206,7 @@ test('тёмная тема в коде (ручная и под media) совп�
 // литералами по замыслу. Литерал в компоненте — не «пока не дошли», а ошибка:
 // тема тихо разъедется. Нужен новый цвет — заводите токен в §2 гайда.
 test('no literal colours outside the token blocks', () => {
-  assert.deepEqual(findColorLiterals(css, { ignore: [':root'] }), [])
+  assert.deepEqual(findColorLiterals(css, { ignore: TOKEN_BLOCK_SELECTORS }), [])
 })
 
 test('the chassis paints its own background — the window is transparent', () => {
@@ -263,14 +267,45 @@ const BRIDGE_SOLID_PENDING = new Set([
   '.chassis button.primary:not(:disabled):active',
 ])
 
+// Токены, ведущие в --accent-2 через любое число шагов: синоним (--solid) или
+// компонентный алиас (.card { --fill: var(--accent-2) }). Выводятся из всех
+// объявлений кастомных свойств в файле, как градиенты выше.
+function accent2Aliases(): string[] {
+  const defs = findAllDeclarations(css).filter((d) => d.prop.startsWith('--'))
+  const names = new Set(['--accent-2'])
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const d of defs) {
+      if (names.has(d.prop)) continue
+      if ([...d.value.matchAll(/var\((--[a-z0-9-]+)/g)].some((m) => names.has(m[1]))) {
+        names.add(d.prop)
+        grew = true
+      }
+    }
+  }
+  return [...names]
+}
+const usesAny = (value: string, names: string[]) =>
+  names.some((n) => new RegExp(`var\\(${n}(?![\\w-])`).test(value))
+
+test('алиасы --accent-2 выводятся, и вывод не слеп', () => {
+  const a = accent2Aliases()
+  assert.ok(a.includes('--solid'), 'мост --solid не опознан как алиас')
+  assert.ok(!a.includes('--accent') && !a.includes('--solid-hover'))
+})
+
 test('сплошная заливка акцентом ровно одна: --accent-2 заливает только переключатель «включено»', () => {
-  const filled = fillDecls().filter((d) => /var\(--accent-2\)/.test(d.value))
-  assert.deepEqual(filled.filter((d) => !SWITCH_ON.test(d.selector)).map((d) => d.selector), [])
-  // через мост тоже нельзя: --solid* резолвится в --accent-2
-  const viaBridge = fillDecls()
-    .filter((d) => /var\(--solid(?:-hover|-active)?\)/.test(d.value))
+  const names = accent2Aliases()
+  // фон и inset-тень (inset 0 0 0 99px — тот же сплошной фон другим свойством)
+  const filled = [
+    ...fillDecls(),
+    ...findDeclarations(css, 'box-shadow').filter((d) => /\binset\b/.test(d.value)),
+  ].filter((d) => usesAny(d.value, names))
+  // мост --solid* допустим только у закрытого списка
+  const stray = filled
     .map((d) => d.selector)
-  assert.deepEqual(viaBridge.filter((s) => !BRIDGE_SOLID_PENDING.has(s)), [])
+    .filter((s) => !SWITCH_ON.test(s) && !BRIDGE_SOLID_PENDING.has(s))
+  assert.deepEqual(stray, [])
 })
 
 test('у главной кнопки нет цветной заливки: она стеклянная, а не акцентная', () => {
