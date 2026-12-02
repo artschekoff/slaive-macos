@@ -133,3 +133,44 @@ test('панель скрывается через hidePanel, и он сбрас
   assert.equal((overlay.match(/hideOverlay\(\)/g) ?? []).length, 1)
   assert.match(overlay, /visibilitychange/)
 })
+
+// ---- Главное окно (зад. 7) ----
+const mainSrc = read('MainWindow.tsx')
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
+  .replace(/(^|[^:])\/\/.*$/gm, '$1')
+const ROW = ".main-window .action-grid[role='listbox'] button[role='option']"
+
+test('главное окно не меняет высоту при смене внутренней панели', () => {
+  assert.match(rule(css, '.mw-panel-stack'), /height:|min-height:/)
+})
+
+test('формат вставки — чип в шапке рядом с языком, а не три кнопки в ряд', () => {
+  const head = mainSrc.slice(mainSrc.indexOf('mw-source-row'), mainSrc.indexOf('mw-editor-row'))
+  assert.equal((head.match(/className=\{`chip/g) ?? []).length + (head.match(/className="chip"/g) ?? []).length, 2)
+  assert.ok(head.includes('aria-label="Paste format"') && head.includes('chooseFormat'))
+  assert.equal(/mw-format|mw-lang/.test(mainSrc), false)
+  assert.equal(/mw-format|mw-lang/.test(css), false)
+})
+
+test('наведение на строку стоит в файле ДО выбранной: активная строка не гаснет под мышью', () => {
+  const blocks = findBlocks(css)
+  const at = (sel: string) => blocks.findIndex((b) => b.selector === sel)
+  const hover = at(`${ROW}:not(:disabled):hover`)
+  const active = at(`${ROW}:not(:disabled):active`)
+  const selected = at(`${ROW}.is-selected:not(:disabled)`)
+  assert.ok(hover >= 0 && active >= 0 && selected >= 0, 'нет одного из трёх правил')
+  assert.ok(hover < selected && active < selected, 'выбранная должна идти после наведения и нажатия')
+  assert.match(blocks[selected].body, /background:\s*var\(--accent-soft\)/)
+  assert.match(blocks[selected].body, /--accent-soft-line/)
+})
+
+test('строка списка — с разделителем --line, последняя без него', () => {
+  assert.match(rule(css, ROW), /border-bottom:\s*1px solid var\(--line\)/)
+  assert.match(rule(css, ROW), /font-size:\s*12\.5px/)
+})
+
+test('значок отключённой строки не красится второй раз: гаснет только opacity кнопки', () => {
+  assert.equal(findBlocks(css).some((b) => /button:disabled \.mw-item-icon/.test(b.selector)), false)
+  assert.match(rule(css, '.chassis button:disabled'), /opacity:\s*0\.4/)
+})

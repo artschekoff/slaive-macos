@@ -464,11 +464,10 @@ body {
 .settings textarea::placeholder { color: var(--ink-2); }
 
 /* Селектор — пилюля со своей стрелкой ▾ (§5 гайда), тот же приём, что у
-   .mw-lang-select ниже: два градиента-половинки треугольника цветом
+   чипа (.chip .car): два градиента-половинки треугольника цветом
    --ink-3, а не картинка, чтобы цвет шёл переменной и менялся с темой.
-   Отступ справа оставляет под стрелку место. Объявлен здесь отдельно, а не
-   общим правилом с .mw-lang-select: там 11px и свой потолок ширины, тут поле
-   формы на всю строку. */
+   Отступ справа оставляет под стрелку место. Объявлен здесь отдельно от
+   select.sel: тут поле формы на всю строку. */
 .settings select {
   appearance: none;
   -webkit-appearance: none;
@@ -654,7 +653,7 @@ body {
 /* Кнопки действий строки (Download / Use / Delete) — компактные вторичные
    элементы: сохраняют свою плашку 4px 9px и 12px, а не размер действия §5
    (8px 16px, 13px) — три такие кнопки не поместились бы в строку рядом с
-   названием (то же правило, что у .mw-format-btn и других компактных
+   названием (то же правило, что у .mw-back и других компактных
    кнопок главного окна, см. комментарий у «Кнопки ДЕЙСТВИЙ главного
    окна»). */
 .model-actions { display: flex; gap: var(--gap-2); flex-shrink: 0; }
@@ -995,7 +994,8 @@ button.primary { align-self: flex-start; }
    лежит поверх чипа и невидим, поэтому список, фокус и showPicker работают
    как у обычного селекта, а выглядит это чипом. Подпись режется многоточием,
    стрелка ▾ остаётся. Отключённый гаснет целиком (§5 гайда). */
-.overlay-chrome .chip {
+.overlay-chrome .chip,
+.mw-source-row .chip {
   position: relative;
   flex: none;
 }
@@ -1016,7 +1016,8 @@ button.primary { align-self: flex-start; }
   font-size: 11px;
 }
 
-.overlay-chrome .chip:has(.chip-select:disabled) {
+.overlay-chrome .chip:has(.chip-select:disabled),
+.mw-source-row .chip:has(.chip-select:disabled) {
   opacity: 0.4;
   cursor: default;
 }
@@ -2036,7 +2037,8 @@ select.sel {
 }
 
 /* Copy стоит перед Paste и забирает авто-отступ себе: обе кнопки прижаты
-   вправо, между ними обычный gap ряда. */
+   вправо, между ними обычный gap ряда. Чипы (язык и формат) стоят слева, сразу
+   за именем источника, и от правого блока их отделяет именно этот отступ. */
 .mw-source-row .mw-copy {
   margin-left: auto;
   flex-shrink: 0;
@@ -2046,71 +2048,19 @@ select.sel {
   flex-shrink: 0;
 }
 
-/* Выбор формата вставки (Rich/Markdown/Plain) — только для rich-захвата.
-   Забирает авто-отступ себе и уводит весь правый блок (формат+Copy+Paste)
-   вправо; Copy тогда прижимается обычным gap ряда, а не своим auto. */
-.mw-format {
-  margin-left: auto;
-  display: inline-flex;
-  flex-shrink: 0;
-  background: var(--fill);
-  border-radius: var(--r-pill);
-  overflow: hidden;
-}
-.mw-format + .mw-copy {
-  margin-left: 0;
-}
-
-/* Сегменты: плоские, без собственной заливки (общую даёт контейнер --fill),
-   разделены волосяной линией. Переключатель режима намеренно легче кнопок
-   действия — это не действие над текстом. Выбранный сегмент — --fill-selected
-   и --ink, а не сплошная --solid: сплошная заливка в блоке ровно одна, и это
-   Paste (§1 гайда); выбор здесь, как в списке, показывает ступень заливки. */
-.main-window button.mw-format-btn {
-  padding: var(--gap-1) var(--gap-3);
-  font-size: 11px;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  color: var(--ink-2);
-  box-shadow: none;
-}
-.main-window button.mw-format-btn + .mw-format-btn {
-  border-left: 1px solid var(--line);
-}
-.main-window button.mw-format-btn:hover:not(.selected) {
-  background: var(--fill-hover);
-  color: var(--ink);
-}
-.main-window button.mw-format-btn.selected {
-  background: var(--fill-selected);
-  color: var(--ink);
-  /* §3: активный пункт — 550. Ступени заливки в §2 намеренно близки, и
-     различие несёт именно вес. */
-  font-weight: 550;
-}
-
-/* Селектор автоперевода главного окна. Стоит слева, сразу за именем
-   источника (без margin-left:auto), правый блок формат/Copy/Paste остаётся
-   справа. Пара «ярлык + селектор» держится вплотную. */
-.mw-lang {
+/* Чипы шапки — язык перевода и формат вставки. Те же .chip поверх нативного
+   select, что у панели диктовки (правила .chip-text / .chip-select выше
+   общие): окна не должны разъезжаться. Пара держится вплотную, на --gap-2, а
+   не на --gap-4 ряда, и не сжимается: режется имя источника, не чипы.
+   Формат (Rich/Markdown/Plain) раньше был тремя кнопками в ряд — целая
+   полоса ради выбора, который делают раз в месяц; теперь это чип и стоит в
+   шапке, а не рядом с Paste. */
+.mw-chips {
   display: inline-flex;
   align-items: center;
   gap: var(--gap-2);
   flex-shrink: 0;
   min-width: 0;
-}
-/* Ярлык «To» и селектор — те же чип и пилюля-селектор, что в панели
-   (.mw-lang-chip, .mw-lang-select): правила объявлены ОДИН раз, в разделе
-   ниже; в панели язык и перевод — уже общие чипы (.chip). Копия на четырнадцать
-   объявлений разъехалась бы при первой правке. Здесь только то, что у
-   главного окна своё. */
-/* Выключенный (идёт автоперевод) гаснет цветом текста, а не opacity:
-   полупрозрачная заливка поверх фона запрещена (§1 гайда). Перебивает общий
-   цвет по специфичности (:disabled), а не по порядку. */
-.main-window select.mw-lang-select:disabled {
-  color: var(--ink-3);
-  cursor: default;
 }
 
 /* Полоса возврата над сеткой действий. Оформлена намеренно НЕ как кнопка
@@ -2122,7 +2072,10 @@ select.sel {
 .mw-trail {
   display: flex;
   align-items: center;
-  min-height: 16px;
+  /* Высоту полосе держат кнопки возврата и истории (12px + padding 4px ≈ 22,
+     у метки VIM 10px + 4px ≈ 20), но в какой-то момент их может не быть
+     обеих; пол в 24px не даёт полосе прыгать от смены состава. */
+  min-height: 24px;
 }
 
 .main-window button.mw-back {
@@ -2352,7 +2305,7 @@ select.sel {
    наборе §2. Заливка, hover, нажатие и бейдж целиком приходят от .chassis
    button и .shortcut-badge выше.
    Правило §5 о размере — для действий. Компактные вторичные элементы
-   (.mw-format-btn, .mw-back, .mw-history-clear, .mw-error-actions button)
+   (.mw-back, .mw-history-clear, .mw-error-actions button)
    сохраняют свою плашку 4px 9px и 11–12px: четыре кнопки по 8px 16px не
    поместились бы в свои строки, а плашка у них ровно такая, как у чипа
    (§5), собрана из шага --gap-N. Новому компактному элементу брать этот
@@ -2370,8 +2323,8 @@ select.sel {
      :hover        — где сейчас МЫШЬ (общий .chassis button:hover, светлее
                      заливка); это разные вещи — они и должны уметь стоять
                      на РАЗНЫХ кнопках одновременно, поэтому выбор — своя
-                     ступень заливки (--fill-selected), а не та же
-                     --fill-hover.
+                     заливка (--accent-soft), а не та же
+                     --ctl, что у наведения.
 
    .is-selected — className, а не :focus/:focus-within, и это принципиально
    для того, ЧТО она обязана показывать (см. arrow-routing.ts и отчёт):
@@ -2383,37 +2336,9 @@ select.sel {
    не понадобилось; важно было не начать полагаться на :focus-visible ниже
    как на признак "выбор виден" — он теперь означает куда более узкое "Tab
    уже долетел до контейнера", и не более того. */
-/* Выбор — заливка строки --fill-selected, а не цвет (§5 гайда: выбранная
-   строка списка). Раньше это была сплошная синяя заливка, но сплошная заливка
-   в блоке должна быть ровно одна (главная кнопка), а синего в приложении нет.
-   Прежний довод остался в силе: «где мышь» и «где подсветка стрелок» видно
-   одновременно на разных пунктах — hover это --fill-hover, выбор — своя ступень,
-   --fill-selected (в светлой теме чуть темнее hover, в тёмной чуть светлее —
-   направление зависит от темы, важно, что ступени разные). Разница между ступенями тонкая по замыслу гайда: строки отделяет
-   воздух, а не контраст. */
-/* Скоуп .main-window нужен по специфичности: строка списка в покое
-   прозрачная (см. ниже), и её правило весит ровно столько же, сколько это
-   выбранное без префикса, а стоит в файле позже — без префикса оно гасило бы
-   выбор. */
-.main-window .action-grid[role='listbox'] button.is-selected:not(:disabled) {
-  background: var(--fill-selected);
-  color: var(--ink);
-  /* §3: активный пункт — 550. Заливка выбора от наведения отличается на
-     четыре ступени серого, и без веса разницу не увидеть. */
-  font-weight: 550;
-}
-
-/* Наведение на УЖЕ выбранную строку не меняет её заливку: общий hover весит
-   столько же и стоит в файле раньше, поэтому без этого правила мышь поверх
-   выбранного пункта подменяла бы --fill-selected на --fill-hover — другую
-   ступень, и выбор на миг «гас» бы. */
-.main-window .action-grid[role='listbox'] button.is-selected:not(:disabled):hover {
-  background: var(--fill-selected);
-}
-
-/* Бейдж хоткея внутри выбранной строки отдельного правила больше не просит:
-   он текст --ink-2 без подложки и читается на --fill-selected так же, как на
-   любой другой заливке (прежняя белая плашка нужна была только на синем). */
+/* Выбор строки и наведение — два состояния, и они объявлены вместе, после
+   самой строки, в разделе «Меню действий строками» ниже: порядок в файле там
+   и есть защита (наведение стоит ДО выбранной, выбранная не гаснет под мышью). */
 
 /* Задизабленная кнопка (пустой текст) не подсвечивается вовсе — это держится
    на :not(:disabled) в правилах выше, отдельного гасящего правила больше не
@@ -2500,23 +2425,10 @@ select.sel {
   transform: translateY(-50%);
 }
 
-/* Третья — отделение быстрого списка от основных действий. Линия нарисована
-   на ПЕРВОЙ кнопке уровня, а не отдельной строкой-разделителем: пустого
-   заголовка над пустотой при пустом списке тогда не бывает по построению, и
-   в role="listbox" не появляется пункта, которого нельзя выбрать. */
-.main-window .action-grid button.mw-after-recent {
-  margin-top: var(--gap-3);
-}
-
-.main-window .action-grid button.mw-after-recent::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(-1 * var(--gap-2));
-  height: 1px;
-  background: var(--line);
-}
+/* Третья — отделение быстрого списка от основных действий. Теперь его несёт
+   обычный разделитель строки (border-bottom у последней быстрой), поэтому
+   отдельной линии и лишнего отступа нет: класс остаётся на первой кнопке
+   уровня как метка, а геометрии у него нет. */
 
 /* ===== Меню действий строками с иконками (переделка по скриншоту) =====
    Пункты меню — полноширинные строки: иконка, подпись, бейдж хоткея, и у
@@ -2559,7 +2471,7 @@ select.sel {
 .main-window .action-grid[role='listbox'] button[role='option'] {
   display: flex;
   align-items: center;
-  gap: var(--gap-4);
+  gap: var(--gap-3);
   width: 100%;
   /* Строка НЕ сжимается. Без этого предел высоты контейнера выше работал не
      так, как задуман: flex-элементы по умолчанию ужимаются под тесный
@@ -2571,46 +2483,67 @@ select.sel {
      блоки вдвое выше соседних. Запрет сжатия чинит обе беды разом: строки
      одного размера, лишние уезжают под прокрутку. */
   flex-shrink: 0;
-  /* Строка списка (§5 гайда): padding 8px 9px, радиус --r-field, 13px. В
-     покое без заливки — строки разделяет воздух, а не фон кнопки
-     (.chassis button красит --fill); наведение и выбор возвращают заливку
-     правилами ниже и выше (.is-selected). */
-  padding: 8px 9px;
-  font-size: 13px;
-  border-radius: var(--r-field);
+  /* Строка списка (Stylebook, «Главное окно»): padding 9px 10px, 12.5px,
+     радиус --r-tile, снизу разделитель --line. В покое без заливки — строки
+     разделяет линия, а не фон кнопки (.chassis button красит --ctl);
+     наведение и выбор возвращают заливку правилами ниже. Рамка у строки
+     только нижняя: у выбранной её место занимает кольцо внутренней тенью,
+     поэтому размер строки не прыгает. */
+  padding: 9px 10px;
+  font-size: 12.5px;
+  font-weight: 400;
+  border-radius: var(--r-tile);
+  border-bottom: 1px solid var(--line);
   background: transparent;
   /* Строка — не ярлык: содержимое выравнивается по левому краю, как в
      системных меню и в образце. */
   text-align: left;
 }
 
-/* Наведение — --fill-hover, нажатие — --fill-active. Выбранная строка
-   исключена из наведения: её заливку держит .is-selected и не должна
-   меняться под мышью (см. выше). Весят больше правила строки, потому что
-   иначе её transparent перебивал бы общий .chassis button:hover. */
-.main-window .action-grid[role='listbox'] button[role='option']:not(:disabled):not(.is-selected):hover {
-  background: var(--fill-hover);
-}
-.main-window .action-grid[role='listbox'] button[role='option']:not(:disabled):active {
-  background: var(--fill-active);
+/* У последней строки разделителя нет: под ней уже край списка. Для быстрых
+   строк последняя в обёртке .mw-recent — сама кнопка, поэтому правило два. */
+.main-window .action-grid[role='listbox'] > button[role='option']:last-child,
+.main-window .action-grid[role='listbox'] > .mw-recent:last-child > button[role='option'] {
+  border-bottom-color: transparent;
 }
 
-/* Иконка в плитке 26×26 (§5 гайда): --fill и --r-tile, значок 16px по центру.
-   Размер значка задан здесь, а не в самом SVG (там width/height = 1em):
-   одно число на весь список, и оно же держит подписи на общей левой линии —
-   плитка не сжимается под длинной подписью. Значок тише подписи --ink-2, у
-   выбранной строки --ink (§7). Раньше это делал opacity, но он на залитом
-   элементе — та же полупрозрачная заливка, что запрещена (§1). */
+/* Наведение — --ctl, нажатие — --ctl-hover. ПОРЯДОК ЗДЕСЬ — ЗАЩИТА: оба
+   правила стоят ДО выбранной строки и весят с ней одинаково, так что у
+   выбранной под курсором побеждает она (.is-selected ниже), а не наведение.
+   Перенос этих правил ниже .is-selected молча гасил бы активную строку под
+   мышью — именно этот дефект уже находили на ревью. Весят больше правила
+   строки, потому что иначе её transparent перебивал бы общий
+   .chassis button:hover. */
+.main-window .action-grid[role='listbox'] button[role='option']:not(:disabled):hover {
+  background: var(--ctl);
+}
+.main-window .action-grid[role='listbox'] button[role='option']:not(:disabled):active {
+  background: var(--ctl-hover);
+}
+
+/* Выбранная строка — где сейчас подсветка стрелок (aria-selected). Заливка
+   --accent-soft и кольцо --accent-soft-line внутренней тенью; разделитель под
+   ней гаснет, чтобы линия не упиралась в кольцо. Цвета у текста нет: подпись
+   --ink, а не акцентный (Stylebook: заливки с текстом — не про строку).
+   Объявлена ПОСЛЕ наведения и нажатия, и это не случайность (см. выше). */
+.main-window .action-grid[role='listbox'] button[role='option'].is-selected:not(:disabled) {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-soft-line);
+  border-bottom-color: transparent;
+  color: var(--ink);
+}
+
+/* Иконка — знак 15px без плитки, цвет --ink-2 (иконка, не текст), у выбранной
+   --ink. Цвет, а не opacity: opacity на значке внутри кнопки перемножался бы с
+   .4 отключённой строки. */
 .main-window .action-grid[role='listbox'] .mw-item-icon {
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 26px;
-  height: 26px;
-  font-size: 16px;
-  background: var(--fill);
-  border-radius: var(--r-tile);
+  width: 15px;
+  height: 15px;
+  font-size: 15px;
   color: var(--ink-2);
 }
 
@@ -2618,10 +2551,11 @@ select.sel {
   color: var(--ink);
 }
 
-/* Выключенная строка: значок обратно на --ink-3, как и подпись. */
-.main-window .action-grid[role='listbox'] button:disabled .mw-item-icon {
-  color: var(--ink-3);
-}
+/* У выключенной строки цвета значка нет вовсе: она уже гаснет один раз,
+   opacity .4 самой кнопки (.chassis button:disabled). Прежнее правило красило
+   значок ещё и в --ink-3 внутри этой кнопки — гасло дважды, значок
+   становился почти невидимым. Значок наследует --ink-2 и тускнеет вместе с
+   подписью, ровно один раз. */
 
 /* Подпись забирает остаток строки и обрезается многоточием — длинные
    названия быстрых действий ("Ask AI: make this more formal") не должны
@@ -2776,6 +2710,16 @@ select.sel {
    наибольшей из двух, пока обе присутствуют). */
 .mw-panel-stack {
   display: grid;
+  /* Окно не меняет высоту при смене внутренней панели: список действий,
+     подменю Translate, форма Ask AI, Working… и Accept/Cancel живут в одном
+     каркасе одной высоты, а разъезжаются внутри него. Высота — потолок
+     списка (.action-grid[role='listbox']: min(296px, 100vh − 240px)); короткая
+     панель оставляет под собой пустое место, а не втягивает поле текста
+     выше. Пол, а не фиксированная height: форма Ask AI с многострочным
+     запросом честно подрастёт, но не раньше, чем заполнит этот каркас.
+     align-content: start — уровни прижаты к верху каркаса, а не растянуты. */
+  min-height: min(296px, calc(100vh - 240px));
+  align-content: start;
 }
 /* Пока открыта история, дерево действий скрыто, но НЕ размонтировано:
    возврат из истории должен вернуть тот же уровень меню, на котором её
@@ -2953,55 +2897,6 @@ select.sel {
 @keyframes refine-shuttle {
   from { left: 0; }
   to { left: 70%; }
-}
-
-/* Ярлык языка главного окна — пилюля на --fill, 11px, --ink-2. В панели
-   язык теперь чип в шапке (.chip, §5 гайда), этот остался только у окна. */
-.mw-lang-chip {
-  padding: var(--gap-1) var(--gap-3);
-  border-radius: var(--r-pill);
-  font-size: 11px;
-  background: var(--fill);
-  color: var(--ink-2);
-  white-space: nowrap;
-}
-
-/* Селектор языка главного окна. Выглядит как пилюля-кнопка (§5 гайда): --fill,
-   радиус пилюли, своя стрелка ▾ цветом --ink-3 вместо системной (appearance:
-   none): два градиента-половинки треугольника, а не картинка — так цвет идёт
-   переменной и меняется с темой. padding справа оставляет место под стрелку.
-   Потолок ширины — на имена языков, которые пишет пользователь. */
-.main-window select.mw-lang-select {
-  /* Без margin-left:auto: селектор стоит вплотную к своему ярлыку, а не у
-     противоположного края панели — пара читается парой. */
-  flex-shrink: 0;
-  /* Потолок ширины — на имена ролей и языков, которые пишет пользователь:
-     одно очень длинное имя иначе растянуло бы пару шире всей панели, и
-     перенос строки его бы уже не спас. ~24 знака при 11px — больше, чем
-     нужно любому осмысленному имени. */
-  max-width: 150px;
-  text-overflow: ellipsis;
-  appearance: none;
-  -webkit-appearance: none;
-  background-color: var(--fill);
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--ink-3) 50%),
-    linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
-  background-position: calc(100% - 13px) 50%, calc(100% - 8px) 50%;
-  background-size: 5px 5px;
-  background-repeat: no-repeat;
-  border: none;
-  border-radius: var(--r-pill);
-  padding: var(--gap-1) 22px var(--gap-1) var(--gap-3);
-  color: var(--ink);
-  font-size: 11px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background-color var(--fast) var(--ease);
-}
-
-.main-window select.mw-lang-select:not(:disabled):hover {
-  background-color: var(--fill-hover);
 }
 
 /* Стопка всплывающих плашек (§5 гайда, .toast.float): подмена микрофона,

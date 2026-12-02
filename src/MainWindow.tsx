@@ -1534,58 +1534,74 @@ export function MainWindow() {
             </span>
           )
         )}
-        {/* Автоперевод главного окна — независимый от панели селектор языка.
-            Выбран язык → захваченный/набранный текст переводится в него (см.
-            onMainTargetLanguageChange / translateCaptured). Список — из того
-            же translate_languages, что и подменю Translate. Текущее значение
-            не из списка (список правили) добавляем пунктом, чтобы при
-            включённом переводе селектор не показывал пустоту. */}
-        {translateLanguages.length > 0 && (
-          <span className="mw-lang">
-            <span className="mw-lang-chip">To</span>
-            <select
-              className="mw-lang-select"
-              value={mainTargetLanguage}
-              disabled={translating}
-              aria-label="Target language — the AI translates the captured text into it"
-              onChange={(e) => onMainTargetLanguageChange(e.target.value)}
-            >
-              <option value="">No translation</option>
-              {mainTargetLanguage && !translateLanguages.includes(mainTargetLanguage) && (
-                <option value={mainTargetLanguage}>{mainTargetLanguage}</option>
-              )}
-              {translateLanguages.map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-            </select>
+        {/* Чипы шапки — те же .chip поверх нативного select, что в панели
+            диктовки (Overlay.tsx): поверх чипа лежит прозрачный select, и
+            список, фокус и клавиатура работают как у обычного селекта.
+            Язык — автоперевод главного окна, независимый от панели:
+            выбран язык → захваченный/набранный текст переводится в него (см.
+            onMainTargetLanguageChange / translateCaptured), и это молча
+            меняет результат, поэтому включённый чип «→ язык». Список — из
+            того же translate_languages, что и подменю Translate. Текущее
+            значение не из списка (список правили) добавляем пунктом, чтобы
+            при включённом переводе чип не показывал пустоту.
+            Формат вставки (Rich/Markdown/Plain) — только для текста с
+            разметкой: «спросить, в каком формате вставить», но без модалки и
+            без трёх кнопок в ряд; выбор запоминается (см. chooseFormat). */}
+        {(translateLanguages.length > 0 || wasRich) && (
+          <span className="mw-chips">
+            {translateLanguages.length > 0 && (
+              <label className={`chip${mainTargetLanguage ? ' on' : ''}`}>
+                <span className="chip-text">
+                  {mainTargetLanguage ? `→ ${mainTargetLanguage}` : 'No translation'}
+                </span>
+                <span className="car" aria-hidden="true">▾</span>
+                <select
+                  className="chip-select"
+                  value={mainTargetLanguage}
+                  disabled={translating}
+                  aria-label="Target language — the AI translates the captured text into it"
+                  onChange={(e) => onMainTargetLanguageChange(e.target.value)}
+                >
+                  <option value="">No translation</option>
+                  {mainTargetLanguage && !translateLanguages.includes(mainTargetLanguage) && (
+                    <option value={mainTargetLanguage}>{mainTargetLanguage}</option>
+                  )}
+                  {translateLanguages.map((l) => (
+                    <option key={l} value={l}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {wasRich && (
+              <label className="chip">
+                <span className="chip-text">
+                  {PASTE_CHOICES.find((c) => c.id === pasteChoice)?.label ?? pasteChoice}
+                </span>
+                <span className="car" aria-hidden="true">▾</span>
+                <select
+                  className="chip-select"
+                  value={pasteChoice}
+                  aria-label="Paste format"
+                  title={
+                    pasteChoice === 'rich'
+                      ? 'Paste with live formatting (bold, code, lists)'
+                      : pasteChoice === 'markdown'
+                        ? 'Paste the Markdown source as plain text'
+                        : 'Paste as plain text, formatting stripped'
+                  }
+                  onChange={(e) => chooseFormat(e.target.value as PasteChoice)}
+                >
+                  {PASTE_CHOICES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </span>
-        )}
-        {/* Выбор формата вставки — только для текста с разметкой. Это и есть
-            «спросить, в каком формате вставить», но без модалки: три кнопки
-            рядом с Paste, выбор запоминается (см. chooseFormat). */}
-        {wasRich && (
-          <div className="mw-format" role="group" aria-label="Paste format">
-            {PASTE_CHOICES.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className={`mw-format-btn${pasteChoice === c.id ? ' selected' : ''}`}
-                aria-pressed={pasteChoice === c.id}
-                onClick={() => chooseFormat(c.id)}
-                title={
-                  c.id === 'rich'
-                    ? 'Paste with live formatting (bold, code, lists)'
-                    : c.id === 'markdown'
-                      ? 'Paste the Markdown source as plain text'
-                      : 'Paste as plain text, formatting stripped'
-                }
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
         )}
         <button
           className="mw-copy"
