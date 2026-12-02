@@ -8,6 +8,20 @@ import {
   findDeclarations,
   type Block,
 } from './css-tokens.ts'
+import {
+  accent2Strays,
+  aliasesOf,
+  fillDecls,
+  localProps,
+  localPropStrays,
+  paintDecls,
+  primaryColouredFills,
+  primaryGlassProblems,
+  redFills,
+  tokenLayerNames,
+  usesAny,
+  varNames,
+} from './style-guards.ts'
 
 const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
 const mockupHtml = readFileSync(new URL('../docs/design/glass-mockup.html', import.meta.url), 'utf8')
@@ -111,8 +125,8 @@ test('без атрибута data-theme светлая ОС получает с
 // outline-color, fill, stop-color, accent-color …; сокращённые border/outline
 // тоже, ими градиент не задать), объявление молча отбрасывает: элемент
 // наследует чужое. Список градиентов выводится из блоков токенов, а не пишется
-// руками: токен-градиент, заведённый позже, или синоним старого имени
-// (--bg: var(--surface)) попадёт под проверку сам. Свойства ищутся по шаблону
+// руками: токен-градиент, заведённый позже, или его синоним (--x: var(--surface))
+// попадёт под проверку сам. Свойства ищутся по шаблону
 // (-color$ и сокращения), а не по перечню: любая сторона и логические
 // border-block-start-color и т. п. входят без правки теста.
 function gradientTokens(): Set<string> {
@@ -139,7 +153,7 @@ const COLOUR_ONLY =
 
 test('токены-градиенты выводятся из блоков токенов, и вывод не слеп', () => {
   const grads = gradientTokens()
-  for (const t of ['--surface', '--rim', '--rim-hot', '--gloss', '--pop', '--page-wash', '--bg']) {
+  for (const t of ['--surface', '--rim', '--rim-hot', '--gloss', '--pop', '--page-wash']) {
     assert.ok(grads.has(t), `${t} не опознан как градиент`)
   }
   for (const t of ['--ink', '--accent', '--ctl', '--drop']) assert.ok(!grads.has(t), `${t} принят за градиент`)
@@ -153,7 +167,7 @@ test('в свойства, не принимающие градиент, не п
   assert.deepEqual(bad, [])
 })
 
-// §9 называет этот инвариант дважды, а проверки у него не было: тест выше
+// Stylebook §9 называет этот инвариант дважды, а проверки у него не было: тест выше
 // требует, чтобы токен в тёмном блоке ПРИСУТСТВОВАЛ, но не чтобы значения
 // совпадали. Односторонняя правка — самая вероятная ошибка в этом файле, и
 // самая трудная для опознания: «тёмная» руками при светлой системе
@@ -161,7 +175,7 @@ test('в свойства, не принимающие градиент, не п
 // выглядят правильными. Сравниваются и значения, и набор свойств целиком,
 // поэтому color-scheme: dark тоже обязан стоять в обоих.
 // ponytail: порядок объявлений не сравнивается (списки сортируются) —
-// инвариант §9 про значения, а не про строки; усложнять, если блоки начнут
+// инвариант Stylebook §9 про значения, а не про строки; усложнять, если блоки начнут
 // расходиться порядком настолько, что их станет трудно читать рядом.
 function themeDecls(body: string): string[] {
   return [...body.matchAll(/([-\w]+)\s*:\s*([^;]+);/g)]
@@ -204,7 +218,7 @@ test('тёмная тема в коде (ручная и под media) совп�
 // Список исключений здесь пуст и пополняться не должен: единственное, что
 // вызывающий пропускает, — блоки токенов (':root'), где цвета объявляются
 // литералами по замыслу. Литерал в компоненте — не «пока не дошли», а ошибка:
-// тема тихо разъедется. Нужен новый цвет — заводите токен в §2 гайда.
+// тема тихо разъедется. Нужен новый цвет — заводите токен в Stylebook §2.
 test('no literal colours outside the token blocks', () => {
   assert.deepEqual(findColorLiterals(css, { ignore: TOKEN_BLOCK_SELECTORS }), [])
 })
@@ -232,80 +246,60 @@ test('live numbers do not jitter', () => {
   }
 })
 
-// Правила используют токены, объявленные хоть в одном блоке: синонимы старых
-// имён лежат в :root, темы — в трёх блоках.
+// Правила используют токены, объявленные хоть в одном блоке тем или в обычном
+// :root. Моста синонимов старых имён больше нет: каждое имя в правиле — токен
+// из этого слоя или локальное свойство самого компонента.
 //
 // Локальное кастомное свойство (`.chassis { --rimw: 1.5px }`) — не токен темы:
 // его объявляет само правило компонента, и оно законно, пока им пользуется то
-// же правило или его потомки и псевдоэлементы (`.chassis::before`,
-// `.slider i`). Отличает локальное от токена место объявления: вне блоков
-// токенов — локальное. Опечатка в имени и свойство, которое ждёт, что его
-// объявят где-то в другом месте, по-прежнему не проходят.
-const isTokenBlock = (sel: string) =>
-  sel.split(',').every((part) => TOKEN_BLOCK_SELECTORS.includes(part.trim().replace(/\s+/g, ' ')))
-function localProps(): Map<string, string[]> {
-  const out = new Map<string, string[]>()
-  for (const d of findAllDeclarations(css)) {
-    if (!d.prop.startsWith('--') || isTokenBlock(d.selector)) continue
-    out.set(d.prop, [...(out.get(d.prop) ?? []), ...d.selector.split(',').map((x) => x.trim())])
-  }
-  return out
-}
-const varNames = (value: string) => [...value.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1])
-const tokenLayerNames = () => {
-  const layer = [block(':root'), block(LIGHT), block(DARK)].join('\n')
-  return new Set([...layer.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
-}
-
+// же правило или его потомки и псевдоэлементы (`.chassis::before`). Отличает
+// локальное от токена место объявления: вне блоков токенов — локальное.
+// Хозяин сравнивается с границей (selectorOwns): `.slider-row` — не потомок
+// `.slider`. Опечатка в имени и свойство, которое ждёт, что его объявят где-то
+// в другом месте, по-прежнему не проходят.
 test('every token the rules use is declared somewhere in the token layer', () => {
-  const declared = tokenLayerNames()
-  const local = localProps()
-  const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]))
+  const declared = tokenLayerNames(css)
+  const local = localProps(css)
+  const used = new Set(findAllDeclarations(css).flatMap((d) => varNames(d.value)))
   assert.deepEqual([...used].filter((v) => !declared.has(v) && !local.has(v)), [])
 })
 
-test('a local custom property is used only where it is declared, and the detector is not blind', () => {
-  const local = localProps()
-  assert.ok(local.has('--rimw'), 'локальное --rimw пластины не опознано: тест слеп')
-  assert.ok(!tokenLayerNames().has('--rimw'), '--rimw объявлено и как токен темы')
-  const declared = tokenLayerNames()
-  const stray = findAllDeclarations(css)
-    .flatMap((d) => varNames(d.value).map((name) => ({ d, name })))
-    .filter(({ name }) => !declared.has(name))
-    .filter(({ d, name }) => !(local.get(name) ?? []).some((sel) => d.selector.startsWith(sel)))
-    .map(({ d, name }) => `${d.selector} → ${name}`)
-  assert.deepEqual(stray, [])
+test('в блоках токенов не осталось синонимов старых имён', () => {
+  const old = /^--(?:bg|bg-raised|bg-sunken|fill|fill-hover|fill-active|fill-selected|solid|solid-hover|solid-active|solid-ink|line-strong|shadow-window|shadow-card|danger|scrim)$/
+  assert.deepEqual([...tokenLayerNames(css)].filter((n) => old.test(n)), [])
+  assert.deepEqual([...new Set(findAllDeclarations(css).flatMap((d) => varNames(d.value)))].filter((n) => old.test(n)), [])
 })
 
-// Красный не заливает поверхность ни напрямую, ни через синоним (--danger,
-// компонентный алиас). Единственная законная красная «заливка» — столбик
-// дорожки записи: он красится currentColor, а красным делает его color у
-// .levels.rec. Чтобы это не стало лазейкой, оба конца закрыты именованным
-// списком: заливка currentColor/color-mix допустима только у селектора из
-// CURRENT_COLOUR_FILL, а красный в color — только у RED_TEXT_COLOUR. Оба
-// селектора обязаны существовать, иначе список протух. Цвет не разворачивается
-// статически: это считало бы каскад и сломалось бы на первом наследовании.
+test('a local custom property is used only where it is declared, and the detector is not blind', () => {
+  const local = localProps(css)
+  assert.ok(local.has('--rimw'), 'локальное --rimw пластины не опознано: тест слеп')
+  assert.ok(!tokenLayerNames(css).has('--rimw'), '--rimw объявлено и как токен темы')
+  assert.deepEqual(localPropStrays(css), [])
+})
+
+// Красный не заливает поверхность ни напрямую, ни через алиас. Единственная
+// законная красная «заливка» — столбик дорожки записи: он красится currentColor,
+// а красным делает его color у .levels.rec. Чтобы это не стало лазейкой, оба
+// конца закрыты именованным списком: заливка currentColor/color-mix допустима
+// только у селектора из CURRENT_COLOUR_FILL, а красный в color — только у
+// RED_TEXT_COLOUR. Оба селектора обязаны существовать, иначе список протух.
+// Цвет не разворачивается статически: это считало бы каскад и сломалось бы на
+// первом наследовании.
 const CURRENT_COLOUR_FILL = ['.overlay .level']
 const RED_TEXT_COLOUR = ['.overlay .levels.rec']
 
-test('colour never fills a surface: --rec and --danger are never a background, aliases included', () => {
-  const red = [...new Set([...aliasesOf('--rec'), ...aliasesOf('--danger')])]
-  const fills = ['background', 'background-color'].flatMap((p) => findDeclarations(css, p))
-  assert.deepEqual(
-    fills.filter((d) => usesAny(d.value, red)).map((d) => d.selector),
-    [],
-  )
+test('colour never fills a surface: --rec and --rec-text are never a background, aliases included', () => {
+  assert.deepEqual(redFills(css), [])
 })
 
 test('заливка currentColor или color-mix — только у закрытого списка, красный color — только у дорожки', () => {
-  const fills = ['background', 'background-color', 'background-image'].flatMap((p) => findDeclarations(css, p))
-  const dynamic = fills.filter((d) => /currentColor|color-mix\(/i.test(d.value)).map((d) => d.selector)
+  const dynamic = fillDecls(css).filter((d) => /currentColor|color-mix\(/i.test(d.value)).map((d) => d.selector)
   assert.deepEqual(dynamic.filter((sel) => !CURRENT_COLOUR_FILL.includes(sel)), [])
   for (const sel of CURRENT_COLOUR_FILL) {
     assert.ok(dynamic.includes(sel), `в списке ${sel}, но заливки currentColor у него нет`)
   }
   const redColour = findDeclarations(css, 'color')
-    .filter((d) => usesAny(d.value, aliasesOf('--rec')))
+    .filter((d) => usesAny(d.value, aliasesOf(css, '--rec')))
     .map((d) => d.selector)
   for (const sel of RED_TEXT_COLOUR) {
     assert.ok(redColour.includes(sel), `в списке ${sel}, но красного color у него нет`)
@@ -314,74 +308,44 @@ test('заливка currentColor или color-mix — только у закр�
 })
 
 // Сплошная заливка акцентом ровно одна: --accent-2 красит только переключатель
-// во включённом состоянии (.sw.on в макете; в приложении переключатель —
-// чекбокс, поэтому :checked тоже его). Главная кнопка стеклянная: фон --ctl-hover
-// и своя светящаяся кромка, цвета в ней нет. Тонкий --accent (дорожки, шкалы,
-// бегунок) остаётся законным, а сплошным только --accent-2.
-const FILL_PROPS = ['background', 'background-color', 'background-image']
-const fillDecls = () => FILL_PROPS.flatMap((p) => findDeclarations(css, p))
-const SWITCH_ON = /(?:\.sw|\.switch|\.toggle)\.on\b|\[type=['"]?checkbox['"]?\]:checked/
-
-// Мост --solid и его варианты указывают на --accent-2; кнопки .primary стояли
-// на нём и были в закрытом списке исключений. Задача 5 перевела их на стекло, и
-// список опустел, так что убран: новая заливка через мост не пройдёт нигде,
-// кроме самого переключателя. Сам мост живёт до задачи 9.
-
-// Токены, ведущие в --accent-2 через любое число шагов: синоним (--solid) или
-// компонентный алиас (.card { --fill: var(--accent-2) }). Выводятся из всех
-// объявлений кастомных свойств в файле, как градиенты выше.
-function aliasesOf(root: string): string[] {
-  const defs = findAllDeclarations(css).filter((d) => d.prop.startsWith('--'))
-  const names = new Set([root])
-  for (let grew = true; grew; ) {
-    grew = false
-    for (const d of defs) {
-      if (names.has(d.prop)) continue
-      if ([...d.value.matchAll(/var\((--[a-z0-9-]+)/g)].some((m) => names.has(m[1]))) {
-        names.add(d.prop)
-        grew = true
-      }
-    }
-  }
-  return [...names]
-}
-const accent2Aliases = () => aliasesOf('--accent-2')
-const usesAny = (value: string, names: string[]) =>
-  names.some((n) => new RegExp(`var\\(${n}(?![\\w-])`).test(value))
-
+// во включённом состоянии (.sw.on; в настройках — :checked). Главная кнопка
+// стеклянная. Тонкий --accent (дорожки, шкалы, бегунок) остаётся законным, а
+// сплошным только --accent-2. Сторож смотрит и на фон, и на рамку и контур, и
+// на inset-тень (тот же сплошной фон другим свойством).
 test('алиасы --accent-2 выводятся, и вывод не слеп', () => {
-  const a = accent2Aliases()
-  assert.ok(a.includes('--solid'), 'мост --solid не опознан как алиас')
-  assert.ok(!a.includes('--accent') && !a.includes('--solid-hover'))
+  const a = aliasesOf(css, '--accent-2')
+  assert.deepEqual(a, ['--accent-2'], 'в файле нет алиасов --accent-2, а вывод нашёл')
+  const fixture = '.x { --Tint: var(--accent-2) } .y { --t2: var(--TINT) }'
+  assert.ok(aliasesOf(fixture, '--accent-2').includes('--tint'), 'алиас с заглавной буквой не опознан')
+  assert.ok(aliasesOf(fixture, '--accent-2').includes('--t2'), 'алиас алиаса не опознан')
+  assert.ok(!aliasesOf(fixture, '--accent-2').includes('--accent'))
 })
 
 test('сплошная заливка акцентом ровно одна: --accent-2 заливает только переключатель «включено»', () => {
-  const names = accent2Aliases()
-  // фон и inset-тень (inset 0 0 0 99px — тот же сплошной фон другим свойством)
-  const filled = [
-    ...fillDecls(),
-    ...findDeclarations(css, 'box-shadow').filter((d) => /\binset\b/.test(d.value)),
-  ].filter((d) => usesAny(d.value, names))
-  const stray = filled.map((d) => d.selector).filter((s) => !SWITCH_ON.test(s))
-  assert.deepEqual(stray, [])
+  assert.deepEqual(accent2Strays(css), [])
+  const onSwitch = paintDecls(css).filter((d) => /\.sw\.on\b/.test(d.selector) && usesAny(d.value, ['--accent-2']))
+  assert.ok(onSwitch.length > 0, 'у .sw.on нет заливки --accent-2: тест слеп')
 })
 
-// Цвет ищется и по синонимам: кнопка, залитая через мост (--solid-hover ведёт в
-// --accent), раньше проходила проверку по прямым именам, не будучи стеклянной.
+// Главная кнопка: отрицательная проверка (нет цветной заливки, и по алиасам) и
+// положительная (она стеклянная: фон --ctl-hover, рамка --ctl-line, подсветка
+// --gloss-edge, линия --rim-hot; светлая — --pop). Одной отрицательной мало:
+// фон --accent-soft или --surface-2 в её список цветных не входит.
 test('у главной кнопки нет цветной заливки: она стеклянная, а не акцентная', () => {
-  const primary = fillDecls().filter((d) => /\.primary\b/.test(d.selector))
-  assert.ok(primary.length > 0, 'ни одного фона у .primary: тест слеп или селектор переименован')
-  const colourful = ['--accent', '--accent-2', '--rec', '--rec-text', '--ok-text', '--warn-text'].flatMap(aliasesOf)
-  const coloured = primary.filter((d) => usesAny(d.value, colourful)).map((d) => d.selector)
-  assert.deepEqual(coloured, [])
+  assert.ok(fillDecls(css).some((d) => /\.primary\b/.test(d.selector)), 'ни одного фона у .primary: тест слеп')
+  assert.deepEqual(primaryColouredFills(css), [])
 })
 
-// §8: красным становится подтверждение в модальном окне — текст и подпись
-// кнопки, которую нажимают. Заливка кнопки при этом нейтральная: §10 не красит
-// кнопку. Кнопка «Clear» в самой истории (.mw-history-clear) остаётся
-// нейтральной целиком — там отказаться уже негде, модалка впереди.
-// Роль «опасное» — --rec-text (до переноса её же отдаёт синоним --danger).
-const DANGER_COLOUR = /^var\(--(?:danger|rec-text)\)$/
+test('главная кнопка стеклянная: --ctl-hover в тёмной, --pop в светлой (оба исполнения светлой)', () => {
+  assert.deepEqual(primaryGlassProblems(css), [])
+})
+
+// Stylebook §8: красным становится подтверждение в модальном окне — текст и
+// подпись кнопки, которую нажимают. Заливка кнопки при этом нейтральная:
+// Stylebook §10 не красит кнопку. Кнопка «Clear all» в самой истории
+// (.mw-history-clear) остаётся нейтральной целиком — там отказаться уже негде,
+// модалка впереди. Роль «опасное» — --rec-text.
+const DANGER_COLOUR = /^var\(--rec-text\)$/
 
 test('опасное действие красит подпись, а не заливку', () => {
   for (const sel of ['.modal-text-danger', '.modal-actions button.modal-confirm-danger']) {
@@ -393,9 +357,18 @@ test('опасное действие красит подпись, а не за�
   const dangerous = [...new Set(findAllDeclarations(css).map((d) => d.selector))]
     .filter((s) => /danger/.test(s) && !/^:root/.test(s))
   assert.ok(dangerous.length > 0, 'ни одного danger-селектора: тест слеп')
-  const fills = fillDecls().filter((d) => dangerous.includes(d.selector))
+  const fills = fillDecls(css).filter((d) => dangerous.includes(d.selector))
   assert.deepEqual(fills, [])
   const clear = findAllDeclarations(css).filter((d) => /mw-history-clear$/.test(d.selector))
   assert.ok(clear.length > 0, 'нет правила *mw-history-clear')
-  assert.deepEqual(clear.filter((d) => /--danger|--rec/.test(d.value)), [])
+  assert.deepEqual(clear.filter((d) => /--rec/.test(d.value)), [])
+})
+
+test('модалка — всплывающее: --pop, --pop-line, --pop-drop, радиус из набора, без красной заливки', () => {
+  const get = (prop: string) => findDeclarations(css, prop).filter((d) => d.selector === '.modal').map((d) => d.value)
+  assert.deepEqual(get('background'), ['var(--pop)'])
+  assert.deepEqual(get('border'), ['1px solid var(--pop-line)'])
+  assert.deepEqual(get('box-shadow'), ['var(--pop-drop)'])
+  assert.deepEqual(get('border-radius'), ['var(--r-card)'])
+  assert.deepEqual(get('width'), ['290px'])
 })

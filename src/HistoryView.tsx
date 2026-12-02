@@ -10,13 +10,13 @@ import { clampSelectionIndex } from './menu-state'
 import { moveGridDown, moveGridLeft, moveGridRight, moveGridUp } from './history-grid-nav'
 import { Err } from './StateText'
 
-/** История расшифровок — сетка плиток внутри главного окна, на месте дерева
+/** История расшифровок — список строк внутри главного окна, на месте дерева
  *  действий (см. MainWindow.tsx). Отдельный файл, а не ещё двести строк в
  *  MainWindow: у неё своё состояние (список с диска, подтверждение очистки) и
  *  ни одна её строка не нужна окну, пока история закрыта.
  *
  *  Текст расшифровок сюда приезжает ЦЕЛИКОМ, а не обрезанным на бэкенде:
- *  нажатие на плитку должно положить в редактор полный текст, и второй
+ *  нажатие на строку должно положить в редактор полный текст, и второй
  *  ходки за ним («дай запись по id») ради этого не нужно. Двести записей —
  *  это сотни килобайт, не мегабайты.
  *
@@ -28,7 +28,7 @@ export function HistoryView({
   arrowsAvailable,
 }: {
   onPick: (entry: HistoryEntry) => void
-  // Достаются ли сейчас стрелки/Home/End сетке БЕЗ настоящего DOM-фокуса на
+  // Достаются ли сейчас стрелки/Home/End списку БЕЗ настоящего DOM-фокуса на
   // ней — та же проверка (режим Vim + отложенный оператор), что и у столбца
   // действий, вычисленная в MainWindow.tsx (см. arrow-routing.ts и отчёт).
   // Функция, а не готовое булево значение: пересчитывается на каждое
@@ -41,27 +41,27 @@ export function HistoryView({
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmingClear, setConfirmingClear] = useState(false)
-  // Подсветка стрелками в сетке — тот же принцип, что и selectedIndex в
-  // MainWindow.tsx (см. отчёт): не часть данных истории, а то, какая плитка
+  // Подсветка стрелками в списке — тот же принцип, что и selectedIndex в
+  // MainWindow.tsx (см. отчёт): не часть данных истории, а то, какая строка
   // сейчас выбрана клавиатурой.
   const [selectedIndex, setSelectedIndex] = useState(0)
   const count = entries?.length ?? 0
   // Индекс всегда в границах ТЕКУЩЕГО списка — та же подстраховка, что у
-  // clampSelectionIndex в MainWindow: удаление плитки (см. onDelete ниже)
+  // clampSelectionIndex в MainWindow: удаление строки (см. onDelete ниже)
   // может оставить selectedIndex указывающим за конец укоротившегося списка
   // ДО того, как следующий рендер успеет его поправить.
   const selectedGridIndex = clampSelectionIndex(selectedIndex, count)
-  // Контейнер сетки — единственный tab-стоп (тот же паттерн listbox, что у
-  // столбца действий в MainWindow.tsx): плитки открытия получают
+  // Контейнер списка — единственный tab-стоп (тот же паттерн listbox, что у
+  // столбца действий в MainWindow.tsx): кнопки открытия получают
   // tabIndex={-1}, крестик удаления — тоже (см. ниже), чтобы Tab уводил из
   // истории целиком, а не блуждал по 2×N кнопкам внутри неё.
   const gridRef = useRef<HTMLDivElement | null>(null)
-  // DOM-узел ВЫБРАННОЙ клавиатурой плитки — чтобы подтягивать её в видимую
-  // область (сетка прокручивается на двухстах записях, см. её собственный
-  // комментарий ниже про потолок истории). Ставится в JSX через тернарник
-  // (см. рендер), а не на каждой плитке безусловно — только одна плитка за
-  // раз бывает выбрана.
-  const selectedTileRef = useRef<HTMLDivElement | null>(null)
+  // DOM-узел ВЫБРАННОЙ клавиатурой строки — чтобы подтягивать её в видимую
+  // область (список прокручивается на двухстах записях, см. потолок высоты
+  // .mw-history в styles.css). Ставится в JSX через тернарник (см. рендер), а
+  // не на каждой строке безусловно — только одна строка за раз бывает
+  // выбрана.
+  const selectedRowRef = useRef<HTMLDivElement | null>(null)
 
   // Читаем на монтировании — то есть каждый раз, когда историю открывают
   // заново: за время, что она была закрыта, в неё успели дописаться новые
@@ -79,27 +79,28 @@ export function HistoryView({
   // меняется (первая загрузка, удаление одной записи, полная очистка) — тем
   // же clampSelectionIndex, что и подстраховка выше, но здесь он не просто
   // страхует рендер, а фиксирует новое значение в состоянии: иначе после
-  // удаления последней в списке плитки selectedIndex остался бы указывать
+  // удаления последней в списке строки selectedIndex остался бы указывать
   // на несуществующий хвост до следующего нажатия стрелки.
   useEffect(() => {
     setSelectedIndex((i) => clampSelectionIndex(i, count))
   }, [count])
 
-  // Выбранная плитка подтягивается в видимую область сетки при каждом
+  // Выбранная строка подтягивается в видимую область списка при каждом
   // переходе — без этого стрелочная навигация молча уходила бы за пределы
   // прокрученной области на длинной истории, и подсветка становилась бы
   // невидимой (тот же дефект, от которого предостерегает отчёт про сам факт
   // видимости выбора).
   useEffect(() => {
-    selectedTileRef.current?.scrollIntoView({ block: 'nearest' })
+    selectedRowRef.current?.scrollIntoView({ block: 'nearest' })
   }, [selectedGridIndex])
 
-  // Число колонок сетки — читается из реального computed-стиля, а не
-  // зашито константой: .history-grid использует auto-fill (см. styles.css),
-  // число колонок зависит от ширины окна и может отличаться от "трёх при
-  // 720px" из её собственного комментария, если окно когда-нибудь станет
-  // resizable. Читается заново на каждое нажатие Вверх/Вниз, а не кэшируется
-  // — дешевле и честнее, чем следить за resize отдельным слушателем.
+  // Число колонок — читается из реального computed-стиля, а не зашито
+  // константой: сегодня список в одну колонку (.history-list — flex-колонка,
+  // у неё нет grid-template-columns, и computed-значение даёт "none", то есть
+  // одну колонку), но двумерная навигация (history-grid-nav.ts) от этого не
+  // зависит и заработает, если раскладка когда-нибудь станет сеткой.
+  // Читается заново на каждое нажатие Вверх/Вниз, а не кэшируется — дешевле и
+  // честнее, чем следить за resize отдельным слушателем.
   const currentColumns = (): number => {
     const el = gridRef.current
     if (!el) return 1
@@ -107,7 +108,7 @@ export function HistoryView({
     return cols > 0 ? cols : 1
   }
 
-  // Общая логика клавиш сетки — используется и собственным onKeyDown
+  // Общая логика клавиш списка — используется и собственным onKeyDown
   // контейнера (когда на нём уже настоящий DOM-фокус, путь Tab), и оконным
   // слушателем ниже (путь без Tab, см. его комментарий). Enter внутри неё —
   // намеренно: этой веткой пользуется ТОЛЬКО фокусный путь, оконный
@@ -147,20 +148,20 @@ export function HistoryView({
 
   // Стрелки/Home/End без предварительного Tab — тот же механизм и та же
   // причина, что у столбца действий в MainWindow.tsx (см. arrow-routing.ts и
-  // отчёт): пока сетка ещё не получила настоящий DOM-фокус, эти клавиши
-  // достаются ей только когда Vim в NORMAL и не ждёт моушен оператора.
+  // отчёт): пока список ещё не получил настоящий DOM-фокус, эти клавиши
+  // достаются ему только когда Vim в NORMAL и не ждёт моушен оператора.
   // Guard по document.activeElement — чтобы не удваивать шаг, когда фокус
-  // УЖЕ на сетке (тогда клавишу и так поймает её собственный onKeyDown ниже
+  // УЖЕ на списке (тогда клавишу и так поймает его собственный onKeyDown ниже
   // через обычный bubble). Enter сюда не пропускается тем же самым guard'ом
   // (`e.key === 'Enter'` в самом начале) — по той же причине, что и в
-  // MainWindow.tsx: первое же Вверх/Вниз/Home/End переводит фокус на сетку
-  // по-настоящему, и дальше Enter достаётся её НЕИЗМЕНЁННОМУ обработчику.
+  // MainWindow.tsx: первое же Вверх/Вниз/Home/End переводит фокус на список
+  // по-настоящему, и дальше Enter достаётся его НЕИЗМЕНЁННОМУ обработчику.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Enter') return
       // contains, а не строгое равенство — по той же причине, что в
-      // MainWindow: фокус на плитке ВНУТРИ сетки (клик мышью) иначе давал
-      // бы двойной шаг — здесь и в onKeyDown сетки на то же событие.
+      // MainWindow: фокус на строке ВНУТРИ списка (клик мышью) иначе давал
+      // бы двойной шаг — здесь и в onKeyDown списка на то же событие.
       if (gridRef.current?.contains(document.activeElement)) return
       if (!arrowsAvailable()) return
       if (handleGridKey(e)) {
@@ -206,7 +207,7 @@ export function HistoryView({
         setError(null)
       })
       .catch((e) => {
-        // Не убираем плитку из списка: она на диске осталась, и показывать
+        // Не убираем строку из списка: она на диске осталась, и показывать
         // её удалённой значило бы соврать ровно в том месте, где пользователь
         // рассчитывает на обратное.
         console.error('история: запись не удалена:', String(e))
@@ -253,15 +254,17 @@ export function HistoryView({
       )}
 
       {entries !== null && count === 0 && (
-        // Пустая сетка ничего не объясняет — короткий текст объясняет.
+        // Пустой список ничего не объясняет — короткий текст объясняет.
         <p className="mw-history-empty">
           Nothing here yet. Every transcript you dictate lands in this list, and opening one puts
           its full text back into the editor above.
         </p>
       )}
 
-      {/* Плитка — для УЗНАВАНИЯ, а не для чтения: дата, длительность и начало
-          текста. Полный текст кладётся в редактор по нажатию.
+      {/* Строка — для УЗНАВАНИЯ, а не для чтения: время, длительность и начало
+          текста. Полный текст кладётся в редактор по нажатию. Звука в записи
+          нет (на диск он не пишется), поэтому кнопки воспроизведения у строки
+          нет: нажатие — это «открыть».
           ponytail: поиска по тексту нет — двести записей просматриваются
           глазами; добавить, если потолок истории когда-нибудь поднимут.
 
@@ -277,7 +280,7 @@ export function HistoryView({
       {count > 0 && (
         <div
           ref={gridRef}
-          className="history-grid"
+          className="history-list"
           role="listbox"
           aria-label="Transcript history"
           tabIndex={0}
@@ -304,29 +307,27 @@ export function HistoryView({
             const selected = i === selectedGridIndex
             return (
               <div
-                className={`history-tile${selected ? ' is-selected' : ''}`}
+                className={`history-row${selected ? ' is-selected' : ''}`}
                 key={entry.id}
-                ref={selected ? selectedTileRef : undefined}
+                ref={selected ? selectedRowRef : undefined}
               >
                 <button
                   id={`history-option-${entry.id}`}
                   role="option"
                   aria-selected={selected}
                   tabIndex={-1}
-                  className="history-tile-open"
+                  className="history-row-open"
                   onClick={() => onPick(entry)}
                   title="Put this transcript back into the editor"
                 >
-                  <span className="history-tile-head">
-                    {/* id — это и есть время создания в UTC-миллисекундах (см.
-                        history.rs); показываем его в местном времени. */}
-                    <span className="history-tile-date">{formatEntryDate(entry.id)}</span>
-                    <span className="shortcut-badge">{formatDuration(entry.durationSecs)}</span>
-                  </span>
-                  <span className="history-tile-text">{previewText(entry.text)}</span>
+                  {/* id — это и есть время создания в UTC-миллисекундах (см.
+                      history.rs); показываем его в местном времени. */}
+                  <span className="history-row-time">{formatEntryDate(entry.id)}</span>
+                  <span className="history-row-duration">{formatDuration(entry.durationSecs)}</span>
+                  <span className="history-row-text">{previewText(entry.text)}</span>
                 </button>
                 <button
-                  className="history-tile-delete"
+                  className="history-row-delete"
                   tabIndex={-1}
                   onClick={() => onDelete(entry)}
                   title="Delete this transcript"
@@ -341,12 +342,12 @@ export function HistoryView({
       )}
 
       {/* Очистка спрашивает подтверждение: она безвозвратна и, в отличие от
-          модели, заново не скачивается. Красным (§8 гайда) становятся и текст,
+          модели, заново не скачивается. Красным (Stylebook §8) становятся и текст,
           и ПОДПИСЬ подтверждающей кнопки: «подтверждение» в диалоге из двух
           кнопок — это та, которую нажимают, и без неё обе кнопки
           пиксель-в-пиксель одинаковы, а что именно стирает все расшифровки,
           видно только из чтения подписи. Заливка остаётся серой — цвет не
-          красит кнопку (§10) и не заливает поверхность (§8). Сплошной кнопки в
+          красит кнопку (Stylebook §10) и не заливает поверхность (§8). Сплошной кнопки в
           окне нет совсем: необратимое не оформляется как главное действие.
           Тот же модальный слой, что у «нет права на вставку» (.modal-* в
           styles.css) — материал общий, свой здесь только текст. */}
