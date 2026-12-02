@@ -35,7 +35,7 @@ const TOKENS = [
   '--ctl-line', '--ctl-hover', '--accent', '--accent-2', '--accent-ink',
   '--accent-soft', '--accent-soft-line', '--accent-text', '--rec', '--rec-soft',
   '--rec-line', '--rec-text', '--ok-text', '--warn-text', '--pop', '--pop-line',
-  '--pop-drop',
+  '--pop-drop', '--scrim',
 ]
 
 // Токены, которые от темы не зависят и живут в обычном :root: шрифт, радиусы,
@@ -202,17 +202,21 @@ function mockupTheme(sel: string): string[] {
   return themeDecls(hit[0].body)
 }
 
+// --scrim — единственный токен сверх макета: подложки модалки в нём нет
+// (Stylebook §5, «Модалка»); значение проверено отдельным тестом ниже.
+const noScrim = (d: string[]) => d.filter((x) => !x.startsWith('--scrim:'))
+
 test('светлая тема в коде совпадает с макетом значение в значение', () => {
   const mock = mockupTheme(LIGHT)
   assert.ok(mock.length >= TOKENS.length, `разбор макета сломан: ${mock.length}`)
-  assert.deepEqual(themeDecls(block(LIGHT)), mock)
+  assert.deepEqual(noScrim(themeDecls(block(LIGHT))), mock)
 })
 
 test('тёмная тема в коде (ручная и под media) совпадает с макетом значение в значение', () => {
   const mock = mockupTheme(DARK)
   assert.ok(mock.length >= TOKENS.length, `разбор макета сломан: ${mock.length}`)
-  assert.deepEqual(themeDecls(block(DARK)), mock)
-  assert.deepEqual(themeDecls(mediaDark()), mock)
+  assert.deepEqual(noScrim(themeDecls(block(DARK))), mock)
+  assert.deepEqual(noScrim(themeDecls(mediaDark())), mock)
 })
 
 // Список исключений здесь пуст и пополняться не должен: единственное, что
@@ -265,7 +269,7 @@ test('every token the rules use is declared somewhere in the token layer', () =>
 })
 
 test('в блоках токенов не осталось синонимов старых имён', () => {
-  const old = /^--(?:bg|bg-raised|bg-sunken|fill|fill-hover|fill-active|fill-selected|solid|solid-hover|solid-active|solid-ink|line-strong|shadow-window|shadow-card|danger|scrim)$/
+  const old = /^--(?:bg|bg-raised|bg-sunken|fill|fill-hover|fill-active|fill-selected|solid|solid-hover|solid-active|solid-ink|line-strong|shadow-window|shadow-card|danger)$/
   assert.deepEqual([...tokenLayerNames(css)].filter((n) => old.test(n)), [])
   assert.deepEqual([...new Set(findAllDeclarations(css).flatMap((d) => varNames(d.value)))].filter((n) => old.test(n)), [])
 })
@@ -371,4 +375,24 @@ test('модалка — всплывающее: --pop, --pop-line, --pop-drop, 
   assert.deepEqual(get('box-shadow'), ['var(--pop-drop)'])
   assert.deepEqual(get('border-radius'), ['var(--r-card)'])
   assert.deepEqual(get('width'), ['290px'])
+})
+
+// Подложка модалки: затемнение, а не подсвет. До этого теста её молча перевели
+// на --surface-2 (4% голубого), и карточка --pop в тёмной теме слилась с панелью.
+test('подложка модалки залита --scrim, а --scrim объявлен в каждом из трёх блоков тем', () => {
+  const bg = findDeclarations(css, 'background').filter((d) => d.selector === '.modal-backdrop').map((d) => d.value)
+  assert.deepEqual(bg, ['var(--scrim)'])
+  for (const [name, body] of [['светлый', block(LIGHT)], ['тёмный', block(DARK)], ['media', mediaDark()]] as const) {
+    assert.match(body, /--scrim:\s*rgba\(0,\s*0,\s*0,\s*\.\d+\)/, `--scrim не объявлен в блоке «${name}»`)
+  }
+})
+
+// Чип рисуется поверх прозрачного select (opacity:0): нативное кольцо фокуса не
+// видно, поэтому кольцо обязано быть у самого чипа.
+test('у чипа есть видимый фокус с клавиатуры: кольцо на .chip через :has(.chip-select:focus-visible)', () => {
+  const ring = findAllDeclarations(css).filter(
+    (d) => /\.chip:has\(\.chip-select:focus-visible\)/.test(d.selector) && d.prop === 'outline',
+  )
+  assert.equal(ring.length, 1)
+  assert.match(ring[0].value, /^2px solid var\(--accent-soft-line\)$/)
 })

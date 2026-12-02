@@ -37,7 +37,7 @@ const css = read('styles.css')
 const STATE_COLOUR: Record<string, RegExp> = {
   '.ok': /^var\(--(?:ink-2|ok-text)\)$/,
   '.warn': /^var\(--(?:ink-2|warn-text)\)$/,
-  '.err': /^var\(--(?:danger|rec-text)\)$/,
+  '.err': /^var\(--rec-text\)$/,
   // круглая метка строки Setup (<Mark>): правило обязано быть, цвет — только роль состояния
   '.mark.ok': /^var\(--ok-text\)$/,
   '.mark.err': /^var\(--rec-text\)$/,

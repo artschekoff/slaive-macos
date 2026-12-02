@@ -117,10 +117,12 @@ test('перенос ветки меню ниже «редактор в фоку
 
 // ---- 2.4. главная кнопка: положительная проверка ----
 test('фон главной кнопки --accent-soft или --ctl: проходит отрицательный сторож, но не положительный', () => {
-  const soft = swap('.btn.primary {\n  background: var(--ctl-hover);', '.btn.primary {\n  background: var(--accent-soft);')
+  const soft = swap('.btn.primary {\n  background: linear-gradient(var(--ctl-hover), var(--ctl-hover));', '.btn.primary {\n  background: var(--accent-soft);')
   assert.deepEqual(primaryColouredFills(soft), [], 'мутация должна обходить отрицательный сторож')
   assert.equal(primaryGlassProblems(soft).length, 1)
-  const plain = swap('.btn.primary {\n  background: var(--ctl-hover);', '.btn.primary {\n  background: var(--ctl);')
+  const solid = swap('.btn.primary {\n  background: linear-gradient(var(--ctl-hover), var(--ctl-hover));', '.btn.primary {\n  background: var(--ctl-hover);')
+  assert.equal(primaryGlassProblems(solid).length, 1, 'сплошной покой не интерполируется с градиентом наведения')
+  const plain = swap('.btn.primary {\n  background: linear-gradient(var(--ctl-hover), var(--ctl-hover));', '.btn.primary {\n  background: var(--ctl);')
   assert.equal(primaryGlassProblems(plain).length, 1)
 })
 

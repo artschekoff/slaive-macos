@@ -244,3 +244,11 @@ test('значок отключённой строки не красится в�
   assert.equal(findBlocks(css).some((b) => /button:disabled \.mw-item-icon/.test(b.selector)), false)
   assert.match(rule(css, '.chassis button:disabled'), /opacity:\s*0\.4/)
 })
+
+// Меню «⋯» заявляет aria-haspopup="menu", значит отключённость пункта обязана
+// читаться не только по классу .off (opacity). Условие то же, что у .off.
+test('пункты меню «⋯», бывающие недоступными, несут aria-disabled с тем же условием, что .off', () => {
+  const items = [...overlay.matchAll(/role="menuitem"\s+(aria-disabled=\{([^}]+)\}\s+)?className=\{(\w+) \? undefined : 'off'\}|role="menuitem"\s+(aria-disabled=\{([^}]+)\}\s+)?className=\{(\w+) \? 'off' : undefined\}/g)]
+  assert.equal(items.length, 3)
+  for (const m of items) assert.ok(m[1] || m[4], 'у пункта с .off нет aria-disabled')
+})

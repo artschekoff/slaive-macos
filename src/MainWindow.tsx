@@ -1604,7 +1604,7 @@ export function MainWindow() {
           </span>
         )}
         <button
-          className="mw-copy"
+          className="btn mw-copy"
           disabled={!hasText}
           onClick={onCopy}
           title="Copy the text to the clipboard"
@@ -1616,7 +1616,7 @@ export function MainWindow() {
           )}
         </button>
         <button
-          className="primary mw-paste"
+          className="btn primary mw-paste"
           disabled={!canPaste}
           onClick={onPaste}
           title={

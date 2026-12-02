@@ -83,6 +83,7 @@
 
   --surface:linear-gradient(168deg,rgba(255,255,255,.92) 0%,rgba(252,253,255,.88) 55%,rgba(246,248,252,.9) 100%);
   --surface-2:rgba(30,60,110,.035);
+  --scrim:rgba(0,0,0,.35);
   --rim:linear-gradient(180deg,rgba(255,255,255,.95),rgba(40,70,120,.10) 12%,rgba(40,70,120,.08) 88%,rgba(40,70,120,.16));
   --rim-hot:linear-gradient(90deg,transparent,rgba(255,255,255,.9) 24%,#fff 50%,rgba(255,255,255,.9) 76%,transparent);
   --gloss:linear-gradient(120deg,rgba(255,255,255,.65) 0%,rgba(255,255,255,.3) 22%,rgba(255,255,255,.1) 36%,transparent 37%);
@@ -112,6 +113,7 @@
 
     --surface:linear-gradient(168deg,#141b25 0%,#0f151d 55%,#0b1016 100%);
     --surface-2:rgba(120,170,230,.045);
+    --scrim:rgba(0,0,0,.55);
     --rim:linear-gradient(180deg,rgba(140,190,255,.75),rgba(90,140,210,.10) 10%,rgba(90,140,210,.06) 90%,rgba(120,170,245,.5));
     --rim-hot:linear-gradient(90deg,transparent,rgba(224,240,255,.95) 22%,#fff 50%,rgba(224,240,255,.95) 78%,transparent);
     --gloss:linear-gradient(120deg,rgba(200,226,255,.18) 0%,rgba(190,220,255,.08) 24%,rgba(190,220,255,.03) 38%,transparent 39%);
@@ -141,6 +143,7 @@
 
   --surface:linear-gradient(168deg,#141b25 0%,#0f151d 55%,#0b1016 100%);
   --surface-2:rgba(120,170,230,.045);
+  --scrim:rgba(0,0,0,.55);
   --rim:linear-gradient(180deg,rgba(140,190,255,.75),rgba(90,140,210,.10) 10%,rgba(90,140,210,.06) 90%,rgba(120,170,245,.5));
   --rim-hot:linear-gradient(90deg,transparent,rgba(224,240,255,.95) 22%,#fff 50%,rgba(224,240,255,.95) 78%,transparent);
   --gloss:linear-gradient(120deg,rgba(200,226,255,.18) 0%,rgba(190,220,255,.08) 24%,rgba(190,220,255,.03) 38%,transparent 39%);
@@ -959,6 +962,13 @@ button.primary { align-self: flex-start; }
   font-size: 11px;
 }
 
+/* Фокус с клавиатуры: нативное кольцо select при opacity:0 не видно, рисуем
+   его на чипе — тем же кольцом, что у .sw-check:focus-visible + .sw. */
+.chip:has(.chip-select:focus-visible) {
+  outline: 2px solid var(--accent-soft-line);
+  outline-offset: 2px;
+}
+
 .overlay-chrome .chip:has(.chip-select:disabled),
 .mw-source-row .chip:has(.chip-select:disabled) {
   opacity: 0.4;
@@ -1480,10 +1490,12 @@ button.primary { align-self: flex-start; }
    ступень светлее, со своей светящейся кромкой сверху. Цвета в ней нет.
    Заливка --ctl-hover, внутренняя подсветка --gloss-edge, сверху отрезок
    --rim-hot на 18%…82% ширины (::after). Граница 1px --ctl-line. Наведение —
-   вторая прозрачная ступень --ctl поверх. */
+   вторая прозрачная ступень --ctl поверх. В покое заливка тоже градиент
+   (одной формы с наведением): сплошной цвет против градиента transition не
+   интерполирует, и кнопка щёлкала бы. */
 .chassis button.primary,
 .btn.primary {
-  background: var(--ctl-hover);
+  background: linear-gradient(var(--ctl-hover), var(--ctl-hover));
   border: 1px solid var(--ctl-line);
   box-shadow: var(--gloss-edge);
   overflow: hidden;
@@ -1882,15 +1894,13 @@ select.sel {
    про Accessibility второй, совсем не про права, диалог было бы враньём —
    как и копировать те же двадцать строк под вторым именем. Материал один,
    имя нейтральное, у каждого жильца свой только текст. */
-/* Подложка — тот же слабый тон --surface-2, что у подложки модалки в макете:
-   окно-хозяин под ней остаётся читаемым, а карточку отделяет её собственная
-   тень (--pop-drop). Своего токена подложка не имеет: набор токенов равен
-   макету, и заводить для неё литерал в :root значило бы вернуть цвет вне
-   блоков тем. Без размытия. */
+/* Подложка — затемнение --scrim: токен с парой значений по темам (чёрный
+   .35 светлой, .55 тёмной), объявлен в каждом из трёх блоков тем. Без него
+   карточка --pop в тёмной теме сливается с панелью под ней. Без размытия. */
 .modal-backdrop {
   position: absolute;
   inset: 0;
-  background: var(--surface-2);
+  background: var(--scrim);
   border-radius: var(--r-window); /* совпадает с border-radius .chassis — не вылезает за скруглённый край корпуса */
   display: flex;
   align-items: center;

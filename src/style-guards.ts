@@ -154,7 +154,7 @@ export function primaryGlassProblems(css: string): string[] {
     if (got.length !== 1 || got[0] !== value) out.push(`${sel} { ${prop} } = ${got.join(' | ') || '—'}, нужно ${value}`)
   }
   const dark = '.chassis button.primary, .btn.primary'
-  want(dark, 'background', 'var(--ctl-hover)')
+  want(dark, 'background', 'linear-gradient(var(--ctl-hover), var(--ctl-hover))')
   want(dark, 'border', '1px solid var(--ctl-line)')
   want(dark, 'box-shadow', 'var(--gloss-edge)')
   want('.chassis button.primary::after, .btn.primary::after', 'background', 'var(--rim-hot)')

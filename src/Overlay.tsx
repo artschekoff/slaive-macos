@@ -2036,6 +2036,7 @@ export function Overlay() {
             пустой текст, что у Paste/Copy. */}
         <div
           role="menuitem"
+          aria-disabled={!hasText}
           className={hasText ? undefined : 'off'}
           onClick={() => {
             if (!hasText) return
@@ -2050,6 +2051,7 @@ export function Overlay() {
         {journalPath && (
           <div
             role="menuitem"
+            aria-disabled={!hasText}
             className={hasText ? undefined : 'off'}
             onClick={() => {
               if (!hasText) return
@@ -2065,6 +2067,7 @@ export function Overlay() {
         )}
         <div
           role="menuitem"
+          aria-disabled={redoDisabled}
           className={redoDisabled ? 'off' : undefined}
           onClick={() => {
             if (redoDisabled) return
