@@ -464,10 +464,10 @@ body {
 .settings textarea::placeholder { color: var(--ink-2); }
 
 /* Селектор — пилюля со своей стрелкой ▾ (§5 гайда), тот же приём, что у
-   .overlay .lang-force выше: два градиента-половинки треугольника цветом
+   .mw-lang-select ниже: два градиента-половинки треугольника цветом
    --ink-3, а не картинка, чтобы цвет шёл переменной и менялся с темой.
    Отступ справа оставляет под стрелку место. Объявлен здесь отдельно, а не
-   общим правилом с .lang-force: там 11px и свой потолок ширины, тут поле
+   общим правилом с .mw-lang-select: там 11px и свой потолок ширины, тут поле
    формы на всю строку. */
 .settings select {
   appearance: none;
@@ -919,72 +919,106 @@ button.primary { align-self: flex-start; }
   box-shadow: none;
 }
 
-/* Часть 2 брифа: панель больше не height: 100vh — раньше это было прямой
-   петлёй обратной связи (окно ОС меняет высоту → 100vh меняет высоту
-   .overlay → эффект ResizeObserver в Overlay.tsx видит "новый" размер и
-   пытается снова выставить высоту окна), а теперь intrinsic-высота (сумма
-   высот детей flex-колонки ниже), от высоты окна не зависящая вообще —
-   именно она измеряется ResizeObserver'ом и применяется к окну через
-   setSize (см. Overlay.tsx), а не наоборот. Верхний padding увеличен
-   (было 16px со всех сторон) — резервирует полосу под .overlay-close в
-   углу (см. ниже), чтобы он не наезжал на шапку источника/строку статуса. */
+/* Каркас панели диктовки: пять строк, одинаковых во всех состояниях, меняется
+   только содержимое (§6 гайда): шапка, строка состояния, дорожка уровня,
+   поле текста, кнопки. Отступы дают сами строки, у корпуса их нет — иначе
+   разделители-линии не доходили бы до кромки. Высота у корпуса intrinsic
+   (сумма строк) и от высоты окна не зависит: её меряет ResizeObserver в
+   Overlay.tsx и применяет к окну, а не наоборот (раньше это была бы прямая
+   петля обратной связи). position: relative — модальный слой права
+   (.modal-backdrop), тост и меню лежат absolute внутри панели. */
 .overlay {
-  padding: 32px 16px 16px 16px;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--gap-4);
-  /* relative — модальный слой права (.modal-backdrop) и кнопка
-     .overlay-close позиционируются absolute внутри этого элемента и должны
-     перекрывать/лежать именно на панели, а не на всём webview. */
+  gap: 0;
   position: relative;
 }
 
-/* Полоса перетаскивания окна — та самая пустая верхняя полоса, под которую
-   уже зарезервирован padding-top у .overlay (32px). Абсолютно
-   позиционирована поверх этого padding, а не встроена в поток: `position:
-   absolute` выключает элемент из нормального потока, поэтому он не
-   добавляет собственной высоты в intrinsic-высоту .overlay — ровно то,
-   что меряет ResizeObserver на rootRef (см. эффект автовысоты в
-   Overlay.tsx: `el.getBoundingClientRect().height`, где `el` — сам корневой
-   .overlay). Появление этой полосы не должно и не может сдвинуть
-   измеренную высоту. z-index ниже, чем у .overlay-close/.overlay-settings
-   (1 против их 2) — обе кнопки лежат физически внутри той же полосы
-   (top: 4px, высота 24px) и должны остаться кликабельными, а не отдавать
-   клик перетаскиванию окна. */
-.overlay .overlay-drag-region {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 32px;
-  z-index: 1;
+/* Строка 1, шапка. Не переносится: длинное имя источника режется
+   многоточием (.src-name), а не растит окно. Пустое место шапки (пружина,
+   поля) двигает окно: на панели без рамки другого способа нет. */
+.overlay-chrome {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--gap-2);
+  padding: var(--gap-2) var(--gap-3);
 }
 
-/* Close (часть 1 брифа) — переехал из ряда действий в привычный угол
-   панели: это закрытие ОКНА, а не действие над результатом (в отличие от
-   Paste/Copy/Follow), и не должно стоять с ними в одном ряду. Маленький,
-   круглый (24px — внутри 22–26px, которые задаёт §5 гайда), тот же
-   материал, что у остальных кнопок (.chassis button — наследуется, здесь
-   переопределяется только геометрия под компактный квадрат-в-круге).
-   Центрируется по вертикали в полосе перетаскивания: (32 − 24) / 2 = 4px. Escape продолжает закрывать панель тем же
-   путём, что и раньше (см. глобальный обработчик клавиш в Overlay.tsx) —
-   эта кнопка не заменяет и не дублирует ту логику, только даёт кликабельную
-   альтернативу. z-index ниже модального слоя (10, см. .modal-backdrop
-   ниже) — пока открыт слой "нет права на вставку", он должен закрывать
-   собой в том числе эту кнопку, у слоя есть своя кнопка Close. */
+.overlay-spring {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: stretch;
+}
+
+/* Кнопки шапки (⚙ и ✕): 21px, без заливки, иконка --ink-3; наведение — рамка
+   и заливка кнопки (§5 гайда). Скруглены по --r-tile (макет 6px). Escape
+   по-прежнему закрывает панель тем же путём — эта кнопка не заменяет его. */
+.overlay .overlay-settings,
 .overlay .overlay-close {
-  position: absolute;
-  top: 4px;
-  right: 8px;
-  width: 24px;
-  height: 24px;
+  flex: none;
+  width: 21px;
+  height: 21px;
   padding: 0;
-  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
   font-size: 12px;
   line-height: 1;
-  z-index: 2;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--r-tile);
+  color: var(--ink-3);
+}
+
+.overlay .overlay-settings:not(:disabled):hover,
+.overlay .overlay-close:not(:disabled):hover {
+  background: var(--ctl);
+  border-color: var(--ctl-line);
+  color: var(--ink-2);
+}
+
+/* Источник («откуда пришла диктовка») — общий для панели и главного окна
+   (см. .mw-source-row ниже), в шапке он сжимается: имя режется многоточием. */
+.overlay-chrome .source-app {
+  flex: 0 1 auto;
+}
+
+.src-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Чипы шапки (язык и перевод) — общий .chip поверх нативного select: он
+   лежит поверх чипа и невидим, поэтому список, фокус и showPicker работают
+   как у обычного селекта, а выглядит это чипом. Подпись режется многоточием,
+   стрелка ▾ остаётся. Отключённый гаснет целиком (§5 гайда). */
+.overlay-chrome .chip {
+  position: relative;
+  flex: none;
+}
+
+.chip-text {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chip-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.overlay-chrome .chip:has(.chip-select:disabled) {
+  opacity: 0.4;
+  cursor: default;
 }
 
 /* Шапка «откуда пришла диктовка» — общая для панели и главного окна (см.
@@ -1027,36 +1061,38 @@ button.primary { align-self: flex-start; }
   border-radius: 3px;
 }
 
-.overlay .row { display: flex; align-items: center; gap: var(--gap-3); }
+/* Строка 2, состояние: микрофон · слово · (пружина) · VIM. */
+.overlay-status {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  padding: var(--gap-1) var(--gap-4) var(--gap-2);
+}
 
-/* Кнопка микрофона — плоский кружок того же материала, что кнопки. */
+/* Микрофон — кружок 30px на --ctl с рамкой кнопки. */
 .overlay .mic {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: var(--r-pill);
-  background: var(--fill);
+  background: var(--ctl);
+  border: 1px solid var(--ctl-line);
   color: var(--ink-2);
   display: grid;
   place-items: center;
-  font-size: 16px;
   cursor: pointer;
   flex-shrink: 0;
 }
 
-/* Состояние записи — просто ступень заливки выше и значок основным --ink.
-   Красным и свечением кнопка не красится: цвет не заливает поверхность,
-   единственная цветная заливка приложения — бейдж ON AIR (§8 гайда), а тени
-   всего две и обе розданы.
-
-   Пульсации здесь больше нет. Она была сначала на opacity (запрещено §1:
-   полупрозрачная заливка поверх фона), потом на заливке — но качание
-   --fill-active ↔ --fill даёт перепад яркости 1.07:1, то есть не видно
-   ничего, а слой композитинга и бесконечная анимация остаются. Что идёт
-   запись, говорят бейдж ON AIR и дорожка уровня; речь — масштаб значка
-   микрофона (Overlay.tsx). */
+/* Запись — красное кольцо: --rec-soft, рамка --rec-line, иконка --rec-text.
+   Красный живёт в панели только здесь и в столбиках дорожки (§8 гайда);
+   заливка кольца — --rec-soft, а не сам --rec, и она прозрачная. Пульсации
+   нет: качание заливки не видно, а бесконечная анимация держит слой. Что
+   идёт запись, говорят кольцо, красные столбики и слово «Recording…»;
+   речь — масштаб значка микрофона (Overlay.tsx). */
 .overlay .mic.live {
-  color: var(--ink);
-  background: var(--fill-active);
+  background: var(--rec-soft);
+  border-color: var(--rec-line);
+  color: var(--rec-text);
 }
 
 /* Идёт расшифровка: кнопка гаснет цветом значка (он берёт currentColor), а не
@@ -1064,7 +1100,7 @@ button.primary { align-self: flex-start; }
 .overlay .mic.busy { color: var(--ink-3); cursor: default; }
 
 /* Кнопка Play во время воспроизведения — мягкая пульсация заливки между
-   --fill и --fill-active, индикатор аппаратуры, а не тревожное мигание:
+   --ctl и --ctl-hover, индикатор аппаратуры, а не тревожное мигание:
    период медленный (1.6s) и меняется только заливка, а не прозрачность всей
    кнопки — символ остаётся чётким, а полупрозрачной заливки поверх фона §1
    не допускает.
@@ -1080,58 +1116,60 @@ button.primary { align-self: flex-start; }
 
 @keyframes play-pulse {
   50% {
-    background: var(--fill-active);
+    background: var(--ctl-hover);
   }
 }
 
+/* Слово состояния: 12px, --ink-2. Занимает остаток строки (пружина между
+   словом и меткой VIM), длинная ошибка режется многоточием — иначе она
+   растила бы строку и окно. */
 .overlay .status {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
   color: var(--ink-2);
 }
 
-/* Бейдж Vim-режима — чип (§5 гайда): пилюля на --fill. Режимы различаются
-   не цветом, а ступенью тона: normal — основным --ink, insert — тихим
-   --ink-2, чтобы «я сейчас печатаю» читалось как покой, а «команды» — как
-   включённое; сам режим назван в тексте бейджа и показан блочным курсором
-   (.cm-fat-cursor ниже). Цвет не кодирует тип элемента (§8 гайда), так что
-   прежние синий и янтарный ушли. Только эти два режима имеют значение (см.
-   onKey/resetEditorContent в Overlay.tsx) — remove/visual получают
-   нейтральный fallback.
+/* Метка VIM (§5 гайда): 10px, 600, разрядка .09em, --accent-text на
+   --accent-soft, радиус --r-tile (макет 5px). Это плашка, не чип. Режимы
+   различаются не только цветом: INSERT — тихая нейтральная плашка, а сам
+   режим назван в тексте и показан блочным курсором (.cm-fat-cursor ниже).
+   Только эти два режима имеют значение (см. onKey/resetEditorContent в
+   Overlay.tsx) — remove/visual получают нейтральный fallback.
 
-   Без ancestor-скоупа: бейдж общий для оверлея и главного окна, позиция у
-   каждого своя (.overlay .vim-mode и .mw-vim-mode). */
+   Без ancestor-скоупа: метка общая для оверлея и главного окна, позиция у
+   каждого своя (.overlay-status и .mw-vim-mode). */
 .vim-mode {
-  padding: var(--gap-1) var(--gap-3);
-  border-radius: var(--r-pill);
-  font-size: 11px;
+  flex-shrink: 0;
+  padding: var(--gap-1) var(--gap-2);
+  border-radius: var(--r-tile);
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  background: var(--fill);
+  letter-spacing: 0.09em;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.vim-mode-normal { color: var(--accent-text); }
+.vim-mode-insert {
+  background: var(--ctl);
   color: var(--ink-2);
 }
 
-.vim-mode-normal { color: var(--ink); }
-.vim-mode-insert { color: var(--ink-2); }
-
-/* Позиция бейджа в оверлее — прижат вправо в строке статуса, как и было. */
-.overlay .vim-mode { margin-left: auto; }
-
-/* Дорожка уровня — плоская плашка на --fill. Центральная линия (::before) и
-   сами бары (.level) — единственный источник сигнала: столбики центрируются
-   по вертикали и растут поровну вверх/вниз от оси без нижнего порога —
-   ровно нулевой пик не рисует ничего, чтобы тишина не выглядела слабым
-   сигналом. Без padding/border — так el.clientWidth, от которого JS считает
-   вместимость дорожки барами, не меняется декорацией. */
-/* Часть 1 (регруппировка): ряд, объединяющий дорожку уровня и компактный
-   Play рядом с ней — транспорт стоит вплотную к тому, чем управляет, а не в
-   общем ряду действий над текстом (см. отчёт). Сама дорожка (.levels
-   внутри) не меняется по высоте (64px, см. ниже — диагностика микрофона,
-   бриф прямо просит её не трогать) и остаётся flex: 1, чтобы занимать всю
-   ширину ряда за вычетом компактной кнопки. */
+/* Строка 3, дорожка уровня: ▶ слева, гистограмма, время справа. Гистограмма
+   есть во всех состояниях и той же высоты 44px: в записи живая и красная, в
+   расшифровке замершая и приглушённая, в воспроизведении по ней едет бегунок,
+   а сыгранное подсвечено. Это диагностика, а не украшение: при отказе в
+   доступе к микрофону macOS отдаёт поток нулей, и по ровной цепочке точек
+   видно настоящую тишину. */
 .overlay .levels-row {
   display: flex;
   align-items: center;
-  gap: var(--gap-2);
+  gap: var(--gap-3);
+  padding: 0 var(--gap-4) var(--gap-3);
 }
 
 .overlay .levels-row .levels {
@@ -1139,80 +1177,96 @@ button.primary { align-self: flex-start; }
   min-width: 0;
 }
 
-/* Play-транспорт — та же круглая геометрия, что у .mic (32px), тот же
-   материал .chassis button, только без текстовой подписи: символ
-   ▶ читается однозначно рядом с дорожкой, которой он управляет, полноразмерная
-   кнопка с подписью здесь избыточна. .playing/@keyframes play-pulse ниже
-   применяются к любой кнопке с этим классом независимо от геометрии —
-   правила не менялись, только источник класса переехал из ряда действий
-   сюда (см. Overlay.tsx). */
+/* Play — кружок 22px той же сборки, что кнопка: заливка --ctl, рамка
+   --ctl-line, знак --ink-2 9px. Во время проигрывания это Pause
+   (.playing пульсирует заливкой, см. ниже). */
 .overlay .play-transport {
   flex-shrink: 0;
-  width: 32px;
-  height: 32px;
+  width: 22px;
+  height: 22px;
   padding: 0;
+  border: 1px solid var(--ctl-line);
   border-radius: var(--r-pill);
   display: grid;
   place-items: center;
-  font-size: 12px;
+  font-size: 9px;
+  color: var(--ink-2);
 }
 
+/* Время справа: цифры не прыгают (tabular-nums), ширина фиксирована под
+   «0:04 / 0:09», чтобы смена «длительность → прошло / всего» не сдвигала
+   дорожку: от её ширины считается число столбиков. Текст мельче 14px —
+   --ink-2. */
+.overlay .levels-time {
+  flex: none;
+  width: 11ch;
+  text-align: right;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+/* Гистограмма — плашка на --ctl с рамкой --ctl-line (outline внутрь: border
+   менял бы clientWidth, от которого JS считает вместимость дорожки). Цвет
+   столбиков — color контейнера: по умолчанию --accent, в записи --rec. Сам
+   --rec фоном не служит, а столбик заливается currentColor. */
 .overlay .levels {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 1px;
-  height: 64px;
+  gap: 3px;
+  height: 44px;
   flex-shrink: 0;
   overflow: hidden;
   border-radius: var(--r-field);
-  /* Плоская подложка дорожки на --fill — ступень выше холста, без фасок. */
-  background: var(--fill);
+  background: var(--ctl);
+  outline: 1px solid var(--ctl-line);
+  outline-offset: -1px;
+  color: var(--accent);
 }
 
-.overlay .levels::before {
-  content: '';
+.overlay .levels.rec { color: var(--rec); }
+
+/* Столбик: 3px, шаг 3px, минимум 3px (§6 гайда) — тишина рисуется цепочкой
+   точек, а не пустотой. Громкость кодируется длиной столбика (height в %). */
+.overlay .level {
+  flex: 0 0 3px;
+  min-height: 3px;
+  border-radius: var(--r-pill);
+  background: currentColor;
+  opacity: 0.55;
+}
+
+.overlay .levels.rec .level { opacity: 0.7; }
+.overlay .levels.idle .level { opacity: 0.3; }
+
+/* Сыгранная часть — подсветка слева до бегунка; бегунок — линия 1.5px
+   --accent. Оба зависят от данных (позиции проигрывания), а не от уровня
+   сигнала: рисуются, только пока идёт воспроизведение. Курсор pointer —
+   подсказка, что дорожка перематывается. */
+.overlay .levels .played {
   position: absolute;
+  top: 0;
+  bottom: 0;
   left: 0;
-  right: 0;
-  top: 50%;
-  height: 1px;
-  background: var(--line-strong);
+  background: var(--accent);
+  opacity: 0.12;
   pointer-events: none;
-  z-index: 1;
 }
 
-/* Головка воспроизведения (часть 1) — единственный элемент дорожки, который
-   ЗАВИСИТ от данных (позиции проигрывания), а не декорация: рендерится в
-   Overlay.tsx только пока playheadPct не null, то есть только во время
-   проигрывания (см. эффект requestAnimationFrame). Тонкая линия (2px) цветом
-   --ink-2: бары дорожки залиты --ink, а подложка — --fill, и ink-2 читается
-   на обеих (светлее баров, темнее подложки), чего не дали бы ни --ink (слился
-   бы с барами), ни --fill. Свечения нет — теней в приложении две. Не должна
-   перекрывать столбики или мешать читать сигнал/тишину, поэтому не шире двух
-   пикселей. z-index выше центральной линии (3 > 1), чтобы оставаться видимой
-   поверх неё. */
 .overlay .levels .playhead {
   position: absolute;
-  top: 2px;
-  bottom: 2px;
-  width: 2px;
+  top: var(--gap-1);
+  bottom: var(--gap-1);
+  width: 1.5px;
   border-radius: var(--r-pill);
-  background: var(--ink-2);
+  background: var(--accent);
   pointer-events: none;
   z-index: 3;
 }
 
 .overlay .levels.has-recording {
   cursor: pointer;
-}
-
-/* Громкость кодируется длиной столбика, а не цветом (§5 гайда): заполнение
-   — --ink, цветовой градации нет. */
-.overlay .level {
-  flex: 0 0 2px;
-  background: var(--ink);
-  border-radius: var(--r-pill);
 }
 
 /* Часть 2/3/Vim: раньше textarea, теперь div-контейнер, в который CodeMirror
@@ -1274,19 +1328,36 @@ button.primary { align-self: flex-start; }
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
-/* Потолок роста поля — только у оверлея (часть 2/3 брифа): панель
-   подстраивает высоту ОКНА под контент (см. Overlay.tsx), а не наоборот,
-   поэтому у транскрипта должен быть предел, иначе очень длинный текст тянул
-   бы окно вплоть до OVERLAY_MAX_HEIGHT_PX и упирался бы в этот потолок как
-   в стену; вместо этого он должен начать скроллиться ВНУТРИ поля
-   (.cm-scroller { overflow-y: auto } ниже уже это умеет) заметно раньше.
-   220px ≈ 10 строк (10 × 19.5 = 195px + 16px padding = 211px, округлено
-   вверх с запасом). Не на базовом .transcript-field — главное окно (.mw-editor-row
-   .transcript-field ниже) держит своё поле через flex: 1 в собственном
-   height: 100vh контейнере и должно расти до размера своей (заметно
-   большей и resizable) области, этот потолок его бы неверно подрезал. */
+/* Строка 4, поле текста: фиксированные 74px, длинное прокручивается внутри
+   (.cm-scroller { overflow-y: auto } ниже), а не растит окно — ровно из-за
+   этого панель не дёргается при переходе между состояниями. Только у
+   оверлея: главное окно (.mw-editor-row .transcript-field ниже) растёт до
+   своей, заметно большей области. Строку со всех сторон ограничивают линии
+   --line; полоса шлифовки (.refine-bar) и тост лежат поверх, не добавляя
+   высоты. */
+.overlay-field {
+  padding: var(--gap-2) var(--gap-4);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.field-wrap {
+  position: relative;
+  border-radius: var(--r-card);
+  overflow: hidden;
+}
+
 .overlay .transcript-field {
-  max-height: 220px;
+  height: 74px;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Строка 5, кнопки: Paste (главная, растягивается) · Copy · ⋯. */
+.overlay-actions {
+  display: flex;
+  gap: var(--gap-2);
+  padding: var(--gap-1) var(--gap-4) var(--gap-4);
 }
 
 /* .cm-editor — корень CodeMirror внутри контейнера: растягиваем на всю
@@ -2029,8 +2100,8 @@ select.sel {
   min-width: 0;
 }
 /* Ярлык «To» и селектор — те же чип и пилюля-селектор, что в панели
-   (.overlay .lang-chip, .overlay .lang-force): правила объявлены ОДИН раз, в
-   оверлейном разделе ниже, с объединёнными селекторами. Копия на четырнадцать
+   (.mw-lang-chip, .mw-lang-select): правила объявлены ОДИН раз, в разделе
+   ниже; в панели язык и перевод — уже общие чипы (.chip). Копия на четырнадцать
    объявлений разъехалась бы при первой правке. Здесь только то, что у
    главного окна своё. */
 /* Выключенный (идёт автоперевод) гаснет цветом текста, а не opacity:
@@ -2859,36 +2930,40 @@ select.sel {
    поверх идущей записи, а не ошибка: запись работает, просто не с того
    устройства, которое выбрал человек. Предупреждение цветом не отмечается
    (§8 гайда: жёлтого в приложении нет) — оно сказано словом, а плашка
-   нейтральная, на --fill и вторым планом --ink-2; красный (.err) остаётся за
-   «записи не будет». */
+   нейтральная, на --ctl и вторым планом --ink-2; красный (.err) остаётся за
+   «записи не будет». Строка в потоке (ponytail в Overlay.tsx), поэтому с
+   полями по бокам, как у остальных строк панели. */
 .overlay .device-notice {
+  margin: 0 var(--gap-4) var(--gap-2);
   font-size: 11px;
   line-height: 1.35;
   color: var(--ink-2);
-  background: var(--fill);
+  background: var(--ctl);
   border-radius: var(--r-field);
   padding: var(--gap-1) var(--gap-2);
 }
 
-/* Индикатор ИИ-правки: бегущий туда-сюда сегмент во всю ширину панели —
-   дорожка --fill и сегмент --ink, как у дорожки уровня (§5 гайда: высота
-   4px, радиус пилюли). Высота мала, но движение делает его заметным — ровно
-   жалоба, из-за которой он сменил тихий чип «Polishing…». */
-.overlay .refine-bar {
-  position: relative;
-  height: 4px;
-  border-radius: var(--r-pill);
+/* Индикатор ИИ-правки: бегущий туда-сюда сегмент (§6 гайда), 3px, прижат к
+   нижнему краю поля и лежит поверх него — строки не добавляет. Дорожка --ctl,
+   сегмент — градиент --accent с прозрачными краями. Запись правки не
+   прогресс-бар: у запроса к модели нет измеримого прогресса. */
+.refine-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
   overflow: hidden;
-  background: var(--fill);
+  background: var(--ctl);
 }
-.overlay .refine-bar-thumb {
+.refine-bar-thumb {
   position: absolute;
   top: 0;
   left: 0;
   width: 30%;
   height: 100%;
   border-radius: var(--r-pill);
-  background: var(--ink);
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
   animation: refine-shuttle 0.9s ease-in-out infinite alternate;
 }
 @keyframes refine-shuttle {
@@ -2896,36 +2971,8 @@ select.sel {
   to { left: 70%; }
 }
 
-/* Строка про язык расшифровки: ярлык слева, селектор принудительного выбора
-   справа (см. Overlay.tsx). Плотная и тихая — это метаданные текста, а не
-   ряд действий над ним: тот стоит ниже и выглядит как кнопки. */
-/* Переносится, и это единственный способ дать строке места: ширина окна
-   панели — константа (OVERLAY_WIDTH_PX = 440, зеркало width в
-   tauri.conf.json), а ResizeObserver в Overlay.tsx подгоняет под контент
-   ТОЛЬКО высоту. Пока строка была nowrap, три пары «ярлык + селектор»
-   (Redo as, Role, To) плюс чип языка просили ~460px при 408px контентной
-   ширины и просто вылезали за края панели — особенно заметно во время
-   записи, когда видны все три пары сразу.
-   Перенос против сжатия: селекторы остаются читаемыми, а лишняя строка
-   честно уходит в измеряемую высоту — окно вырастает на неё само, тем же
-   путём, что и на длинный транскрипт. Петли «шире → перенос → уже» здесь
-   быть не может: перенос зависит от ширины окна, а она не меняется. */
-.overlay .lang-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  /* Между строками теснее, чем между парами: перенос должен читаться одним
-     блоком элементов управления, а не двумя разными строками панели. */
-  column-gap: var(--gap-2);
-  row-gap: var(--gap-2);
-  min-height: 24px;
-}
-
-/* Ярлык языка — тот же чип, что .vim-mode рядом в строке статуса (§5 гайда):
-   пилюля на --fill, 11px, --ink-2. Нейтральный, пока язык ОПРЕДЕЛЁН: это
-   просто факт о тексте. Тот же чип — ярлык «To» главного окна
-   (.mw-lang-chip): разрядки у него нет, §3 оставляет её бейджу ON AIR. */
-.overlay .lang-chip,
+/* Ярлык языка главного окна — пилюля на --fill, 11px, --ink-2. В панели
+   язык теперь чип в шапке (.chip, §5 гайда), этот остался только у окна. */
 .mw-lang-chip {
   padding: var(--gap-1) var(--gap-3);
   border-radius: var(--r-pill);
@@ -2935,27 +2982,11 @@ select.sel {
   white-space: nowrap;
 }
 
-/* Язык НАЗНАЧЕН принудительно — на ступень плотнее заливкой и основным
-   --ink: панель так говорит «сейчас действует не то, что по умолчанию».
-   Раньше это был янтарный, но цвета для типа элемента в приложении нет
-   (§8 гайда), а разовое переопределение по-прежнему должно читаться на глаз
-   и не путаться с обычным определением; постоянное предпочтение остаётся в
-   настройках. */
-.overlay .lang-chip.forced {
-  background: var(--fill-selected);
-  color: var(--ink);
-}
-
-/* Селектор повторной расшифровки. Прижат вправо и узкий: это редкое
-   действие-починка, а не орган управления, который ищут глазами. Выглядит
-   как пилюля-кнопка (§5 гайда): --fill, радиус пилюли, своя стрелка ▾ цветом
-   --ink-3 вместо системной (appearance: none). Стрелка — два градиента-
-   половинки треугольника, а не картинка: так её цвет идёт переменной и
-   меняется с темой, а литерал внутри url() тему бы не заметил.
-   padding справа оставляет под неё место.
-   Тот же селектор — .mw-lang-select главного окна: объявлен один раз,
-   потолок ширины полезен и ему (имена языков пишет пользователь). */
-.overlay .lang-force,
+/* Селектор языка главного окна. Выглядит как пилюля-кнопка (§5 гайда): --fill,
+   радиус пилюли, своя стрелка ▾ цветом --ink-3 вместо системной (appearance:
+   none): два градиента-половинки треугольника, а не картинка — так цвет идёт
+   переменной и меняется с темой. padding справа оставляет место под стрелку.
+   Потолок ширины — на имена языков, которые пишет пользователь. */
 .main-window select.mw-lang-select {
   /* Без margin-left:auto: селектор стоит вплотную к своему ярлыку, а не у
      противоположного края панели — пара читается парой. */
@@ -2985,75 +3016,66 @@ select.sel {
   transition: background-color var(--fast) var(--ease);
 }
 
-.overlay .lang-force:not(:disabled):hover,
 .main-window select.mw-lang-select:not(:disabled):hover {
   background-color: var(--fill-hover);
 }
 
-/* Пара «Role + селектор» — одно целое сразу за парой «Redo as». Без
-   margin-left:auto: порядок в строке константный, и роль не прыгает от
-   края к краю, когда соседи появляются и исчезают. */
-.overlay .role-group {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--gap-2);
+/* Тост «текст заменён, вернуть?» — всплывающий (.toast.float, §5 гайда):
+   лежит поверх кнопок, 11px от краёв, и высоту окна не меняет. Уходит сам
+   (таймер в Overlay.tsx). Не ошибка: ничего не сломалось, текст заменён
+   ровно так, как просили. bottom — высота ряда кнопок плюс зазор. */
+.overlay-toast {
+  position: absolute;
+  left: var(--gap-4);
+  right: var(--gap-4);
+  bottom: 54px;
+  z-index: 6;
+  margin: 0;
+}
+
+.overlay-toast-actions {
+  display: flex;
+  gap: var(--gap-3);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* Меню «⋯» — .pop над правым краем ряда кнопок. Подложка ловит клик мимо и
+   закрывает меню; она прозрачная и ничего не рисует. Тост выше подложки
+   (его Undo нажимается и при открытом меню), меню выше тоста. Строки — div:
+   у голой кнопки внутри .chassis своя заливка и пилюля. */
+.overlay-menu-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+
+.overlay-menu {
+  position: absolute;
+  right: var(--gap-4);
+  bottom: 54px;
+  z-index: 7;
+}
+
+.overlay-menu[hidden] { display: none; }
+
+.overlay-menu > div { cursor: pointer; }
+
+/* Недоступная строка гаснет целиком и не подсвечивается: нечего нажимать.
+   Строка с селектором (роль) тоже без подсветки: нажимается сам селект. */
+.overlay-menu > div.off { opacity: 0.4; cursor: default; }
+.overlay-menu > div.off:hover,
+.overlay-menu > div.no-hover:hover { background: none; }
+
+.overlay-menu > div.no-hover { cursor: default; }
+
+.overlay-menu select.sel {
+  margin-left: auto;
   min-width: 0;
-  /* Пара — неделимая единица переноса: внутри не рвётся (ярлык и бейдж
-     nowrap, селектор flex-shrink:0), а целиком уезжает на следующую строку.
-     max-width не даёт ей вылезти за панель, если уехать уже некуда. */
-  flex-wrap: nowrap;
-  max-width: 100%;
+  max-width: 96px;
+  text-overflow: ellipsis;
 }
-
-/* Факт «Detected/Forced: язык» — последним в потоке, сразу за парами.
-   Прежний margin-left:auto прижимал его к правому краю, и это работало,
-   пока строка была одной строкой; с переносом (см. .lang-row выше) чип
-   нередко оказывается на новой строке один, и прижатый к правому краю
-   выглядел бы потерянным, а не поставленным. В потоке он по-прежнему
-   никого не сдвигает, появляясь: он последний и в разметке. */
-.overlay .lang-chip.lang-report {
-  flex-shrink: 0;
-}
-
-/* Выключенный (идёт автоперевод) гаснет цветом текста, а не opacity:
-   полупрозрачная заливка поверх фона запрещена (§1 гайда) — как у
-   .mw-lang-select:disabled выше. Стрелка ▾ остаётся --ink-3, тот же цвет, до
-   которого гаснет текст. */
-.overlay .lang-force:disabled {
-  color: var(--ink-3);
-  cursor: default;
-}
-
-/* Строка «текст заменён, вернуть?» — нейтральная плашка, не ошибка (ср.
-   .overlay .device-notice выше, там же второй план --ink-2; здесь основной
-   --ink): замена случилась ровно так, как её и попросили, объяснить нужно
-   только, куда делся прежний текст. Геометрия та
-   же, что у .mw-notice в главном окне — один приём, одна форма. */
-.overlay .overlay-notice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--gap-2);
-  font-size: 11px;
-  line-height: 1.35;
-  color: var(--ink);
-  background: var(--fill);
-  border-radius: var(--r-field);
-  padding: var(--gap-1) var(--gap-2);
-}
-
-.overlay .overlay-notice-actions {
-  display: flex;
-  gap: var(--gap-2);
-  flex-shrink: 0;
-}
-
-/* Кнопки в плашке — мельче кнопок действий: это «верни как было»/«понял», а
-   не то, ради чего панель открыли. Тот же приём, что .mw-error-actions. */
-.overlay .overlay-notice-actions button {
-  padding: var(--gap-1) var(--gap-3);
-  font-size: 11px;
-}
+.overlay-menu select.sel + .kbd { margin-left: 0; }
 
 /* Иконка микрофона — линейный SVG-глиф (§7 гайда: монохромный, штрих
    currentColor, 18px внутри кнопки), цвет берёт у кнопки: --ink-2 у .mic, --ink у
@@ -3067,57 +3089,6 @@ select.sel {
   pointer-events: none;
   user-select: none;
   transition: transform 90ms ease-out;
-}
-
-/* Бейдж ON AIR — студийная лампа в миниатюре: нейтральная плашка вне записи,
-   сплошная --rec на всю запись (.rec), без прозрачности и без второго
-   состояния: бейдж говорит одно — «вас записывают». Речь показывают масштаб
-   значка микрофона и дорожка уровня. Это единственная цветная заливка во всём
-   приложении (§8 гайда): человек обязан видеть без чтения, что его пишут. Текст на --rec — --solid-ink (§3 гайда): белый в светлой
-   теме и тёмный в тёмной, где --rec светлее и белый на нём терял бы
-   контраст; литерального белого здесь быть не должно. Свечения нет — теней
-   две, обе розданы. Переходы мягкие, чтобы бейдж не мигал стробоскопом на
-   границе порога. */
-.overlay .onair {
-  flex-shrink: 0;
-  padding: var(--gap-1) var(--gap-2);
-  border-radius: var(--r-pill);
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.08em;
-  background: var(--fill);
-  color: var(--ink-3);
-  transition: color var(--fast) var(--ease), background var(--fast) var(--ease);
-}
-
-.overlay .onair.rec {
-  background: var(--rec);
-  color: var(--solid-ink);
-}
-
-/* Кнопка настроек — та же геометрия и материал, что у .overlay-close, но
-   левее на свою ширину плюс зазор (8 + 24 + 6 = 38px). Отдельное правило, а не общий класс:
-   различаются только координата и символ, и общий класс на две кнопки
-   потребовал бы модификатора, что длиннее самого правила.
-
-   «Тот же материал» здесь буквально: background не переопределяется, а
-   наследуется от `.chassis button` — как у соседа. Нажатие и hover тоже
-   общие. */
-.overlay .overlay-settings {
-  position: absolute;
-  top: 4px;
-  right: 38px;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: var(--r-pill);
-  display: grid;
-  place-items: center;
-  font-size: 11px;
-  line-height: 1;
-  /* Ниже модального слоя прав (z-index 10) и на одном уровне с соседом —
-     см. тот же z-index у .overlay-close выше. */
-  z-index: 2;
 }
 
 /* Версия в подвале настроек — приглушённая и прижата к правому краю:

@@ -1,0 +1,90 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { findBlocks, findDeclarations } from './css-tokens.ts'
+
+// Node не грузит .tsx, поэтому панель разбирается по исходнику: без
+// комментариев, чтобы слово из прозы не засчиталось за слово в разметке.
+const read = (f: string) => readFileSync(new URL(`./${f}`, import.meta.url), 'utf8')
+const css = read('styles.css')
+const overlay = read('Overlay.tsx')
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
+  .replace(/(^|[^:])\/\/.*$/gm, '$1')
+
+// Тело правила по точному селектору; ровно одно, иначе победил бы последнее.
+function rule(src: string, selector: string): string {
+  const hits = findBlocks(src).filter((b) =>
+    b.selector.split(',').map((x) => x.trim()).includes(selector),
+  )
+  assert.equal(hits.length, 1, `правило ${selector} найдено ${hits.length} раз`)
+  return hits[0].body
+}
+
+test('поле держит фиксированную высоту: длинный текст прокручивается, а не растит окно', () => {
+  const r = rule(css, '.overlay .transcript-field')
+  assert.match(r, /height:\s*74px/)
+  assert.match(r, /overflow:\s*auto/)
+})
+
+test('шапка не переносится: длинное имя источника и длинный язык не растят окно', () => {
+  assert.match(rule(css, '.overlay-chrome'), /flex-wrap:\s*nowrap/)
+  assert.match(rule(css, '.src-name'), /text-overflow:\s*ellipsis/)
+  assert.match(rule(css, '.chip-text'), /text-overflow:\s*ellipsis/)
+})
+
+test('полоса шлифовки и тост лежат поверх, а не добавляют строку', () => {
+  assert.match(rule(css, '.refine-bar'), /position:\s*absolute/)
+  assert.match(rule(css, '.overlay-toast'), /position:\s*absolute/)
+  assert.match(rule(css, '.overlay-menu'), /position:\s*absolute/)
+})
+
+test('бейдж ON AIR снят', () => {
+  assert.equal(/onair|ON AIR/.test(read('Overlay.tsx')), false)
+  assert.equal(/onair/.test(css), false)
+})
+
+test('дорожка уровня 44px и поле 74px: каркас одной высоты во всех состояниях', () => {
+  assert.match(rule(css, '.overlay .levels'), /height:\s*44px/)
+  assert.match(rule(css, '.overlay .transcript-field'), /height:\s*74px/)
+})
+
+test('столбики в коде и в стилях одной ширины и шага: от них JS считает вместимость', () => {
+  const w = Number(read('Overlay.tsx').match(/const BAR_WIDTH_PX = (\d+)/)?.[1])
+  const g = Number(read('Overlay.tsx').match(/const BAR_GAP_PX = (\d+)/)?.[1])
+  assert.match(rule(css, '.overlay .level'), new RegExp(`flex:\\s*0 0 ${w}px`))
+  assert.match(rule(css, '.overlay .levels'), new RegExp(`gap:\\s*${g}px`))
+})
+
+test('красное — кольцо микрофона и столбики записи, и ни одной красной заливки', () => {
+  assert.match(rule(css, '.overlay .mic.live'), /--rec-soft/)
+  assert.match(rule(css, '.overlay .levels.rec'), /color:\s*var\(--rec\)/)
+  const fills = ['background', 'background-color'].flatMap((p) => findDeclarations(css, p))
+  assert.deepEqual(
+    fills.filter((d) => /var\(--(rec|danger)\)/.test(d.value)).map((d) => d.selector),
+    [],
+  )
+})
+
+test('язык и перевод — чипы в шапке, а не строка селектов под полем', () => {
+  const chrome = overlay.slice(overlay.indexOf('overlay-chrome'), overlay.indexOf('overlay-status'))
+  assert.ok(chrome.includes('langForceRef'), 'чип языка не в шапке')
+  assert.ok(chrome.includes('onTargetLanguageChange'), 'чип перевода не в шапке')
+  assert.equal((chrome.match(/className=\{`chip/g) ?? []).length, 2)
+  assert.equal(overlay.includes('lang-row'), false)
+})
+
+test('редкое уходит под «⋯»: Follow, Journal, переспросить, роль — не в ряду кнопок', () => {
+  const actions = overlay.slice(overlay.indexOf('overlay-actions'), overlay.indexOf('overlay-toast'))
+  assert.ok(actions.includes('onPaste') && actions.includes('onCopy'))
+  assert.equal(/onFollow|onJournal|roleSelectRef/.test(actions), false)
+  const menu = overlay.slice(overlay.indexOf('overlay-menu"'))
+  for (const name of ['onFollow', 'onJournal', 'langForceRef', 'roleSelectRef']) {
+    assert.ok(menu.includes(name), `в меню нет ${name}`)
+  }
+})
+
+test('уведомление с Undo всплывает тостом и уходит само', () => {
+  assert.match(overlay, /className="toast float overlay-toast"/)
+  assert.match(overlay, /setTimeout\(\(\) => setReplaced\(null\), OVERLAY_TOAST_MS\)/)
+})

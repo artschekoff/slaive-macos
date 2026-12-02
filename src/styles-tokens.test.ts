@@ -280,8 +280,9 @@ test('a local custom property is used only where it is declared, and the detecto
 test('colour never fills a surface: --rec and --danger are never a background', () => {
   const fills = ['background', 'background-color'].flatMap((p) => findDeclarations(css, p))
   const coloured = fills.filter((d) => /var\(--(rec|danger)\)/.test(d.value))
-  // единственное исключение §8 — бейдж ON AIR
-  assert.deepEqual(coloured.map((d) => d.selector), ['.overlay .onair.rec'])
+  // Исключений нет: бейдж ON AIR, державший единственное, снят. Красные
+  // столбики дорожки заливаются currentColor, а не самим --rec.
+  assert.deepEqual(coloured.map((d) => d.selector), [])
 })
 
 // Сплошная заливка акцентом ровно одна: --accent-2 красит только переключатель
