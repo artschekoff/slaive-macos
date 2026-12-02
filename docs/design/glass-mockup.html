@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slaive — новое оформление</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ===================================================================
+   ТОКЕНЫ. Два прочтения одного языка: тёмное стекло и молочное.
+   Всё, что ниже этого блока, цветов не знает — только переменные.
+   =================================================================== */
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --page:#050608;
+  --page-wash:radial-gradient(1200px 700px at 18% -10%,#0e1218 0%,transparent 60%);
+
+  --surface:linear-gradient(168deg,#141b25 0%,#0f151d 55%,#0b1016 100%);
+  --surface-2:rgba(120,170,230,.045);
+  --rim:linear-gradient(180deg,rgba(140,190,255,.75),rgba(90,140,210,.10) 10%,rgba(90,140,210,.06) 90%,rgba(120,170,245,.5));
+  --rim-hot:linear-gradient(90deg,transparent,rgba(224,240,255,.95) 22%,#fff 50%,rgba(224,240,255,.95) 78%,transparent);
+  --gloss:linear-gradient(120deg,rgba(200,226,255,.18) 0%,rgba(190,220,255,.08) 24%,rgba(190,220,255,.03) 38%,transparent 39%);
+  --gloss-edge:inset 0 1px 0 rgba(170,210,255,.16),inset 0 -1px 0 rgba(120,170,255,.12);
+  --drop:0 26px 54px -18px rgba(0,0,0,.92),0 0 60px -18px rgba(70,130,230,.35);
+
+  --ink:#e3e9f1; --ink-2:#92a2b4; --ink-3:#6b7785;
+  --line:rgba(120,170,230,.12);
+  --ctl:rgba(120,170,230,.07); --ctl-line:rgba(120,170,230,.16); --ctl-hover:rgba(120,170,230,.12);
+
+  --accent:#5b9bff; --accent-2:#2f6fe0; --accent-ink:#fff;
+  --accent-soft:rgba(90,150,255,.14); --accent-soft-line:rgba(120,180,255,.26); --accent-text:#8ab4ff;
+
+  --rec:#ff5d63; --rec-soft:rgba(255,93,99,.13); --rec-line:rgba(255,93,99,.4); --rec-text:#ff9499;
+  --warn-text:#ffc46b; --ok-text:#6fd38f;
+
+  --pop:linear-gradient(168deg,#1a222e,#121923);
+  --pop-line:rgba(120,170,230,.2);
+  --pop-drop:0 18px 40px -12px rgba(0,0,0,.9);
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --page:#e7eaf0;
+  --page-wash:radial-gradient(1100px 650px at 16% -12%,#f7f9fc 0%,transparent 62%);
+
+  --surface:linear-gradient(168deg,rgba(255,255,255,.92) 0%,rgba(252,253,255,.88) 55%,rgba(246,248,252,.9) 100%);
+  --surface-2:rgba(30,60,110,.035);
+  --rim:linear-gradient(180deg,rgba(255,255,255,.95),rgba(40,70,120,.10) 12%,rgba(40,70,120,.08) 88%,rgba(40,70,120,.16));
+  --rim-hot:linear-gradient(90deg,transparent,rgba(255,255,255,.9) 24%,#fff 50%,rgba(255,255,255,.9) 76%,transparent);
+  --gloss:linear-gradient(120deg,rgba(255,255,255,.65) 0%,rgba(255,255,255,.3) 22%,rgba(255,255,255,.1) 36%,transparent 37%);
+  --gloss-edge:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(40,70,120,.06);
+  --drop:0 22px 46px -16px rgba(30,50,90,.28),0 2px 10px -4px rgba(30,50,90,.14);
+
+  --ink:#161c24; --ink-2:#56626f; --ink-3:#808b98;
+  --line:rgba(30,60,110,.10);
+  --ctl:rgba(30,60,110,.05); --ctl-line:rgba(30,60,110,.12); --ctl-hover:rgba(30,60,110,.09);
+
+  --accent:#3b82f6; --accent-2:#1f62d8; --accent-ink:#fff;
+  --accent-soft:rgba(59,130,246,.11); --accent-soft-line:rgba(59,130,246,.3); --accent-text:#1f62d8;
+
+  --rec:#d7373c; --rec-soft:rgba(215,55,60,.10); --rec-line:rgba(215,55,60,.32); --rec-text:#c0282d;
+  --warn-text:#9a6400; --ok-text:#1d7a45;
+
+  --pop:linear-gradient(168deg,#ffffff,#f7f9fc);
+  --pop-line:rgba(30,60,110,.14);
+  --pop-drop:0 18px 40px -12px rgba(30,50,90,.26);
+}
+
+/* =================== страница =================== */
+*{box-sizing:border-box}
+html{font-family:"Inter",-apple-system,BlinkMacSystemFont,sans-serif}
+body{margin:0;padding:34px 26px 110px;background:var(--page-wash),var(--page);color:var(--ink-2);
+  font-size:13px;letter-spacing:-.006em;transition:background .25s,color .25s}
+h1{font-size:21px;font-weight:600;letter-spacing:-.02em;margin:0 0 6px;color:var(--ink)}
+h2{font-size:15px;font-weight:600;letter-spacing:-.01em;margin:46px 0 4px;color:var(--ink)}
+h2:first-of-type{margin-top:30px}
+.lede{font-size:13px;line-height:1.55;max-width:780px;margin:0 0 6px;color:var(--ink-3)}
+.note{font-size:11.5px;line-height:1.5;color:var(--ink-3);margin:9px 0 0;max-width:430px}
+.row-of{display:flex;flex-wrap:wrap;gap:30px;align-items:flex-start;margin-top:18px}
+.stack{display:flex;flex-direction:column;gap:9px}
+.tag{display:inline-block;font-size:11px;font-weight:600;color:var(--ink-3);
+  border:1px solid var(--line);border-radius:6px;padding:4px 7px;margin-bottom:9px}
+
+/* переключатель темы */
+.themebar{position:fixed;top:16px;right:20px;z-index:50;display:flex;gap:2px;padding:3px;
+  border-radius:999px;background:var(--ctl);border:1px solid var(--ctl-line);backdrop-filter:blur(12px)}
+.themebar button{font:inherit;font-size:12px;font-weight:500;color:var(--ink-2);background:none;border:0;
+  border-radius:999px;padding:6px 14px;cursor:pointer}
+.themebar button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-text);
+  box-shadow:inset 0 0 0 1px var(--accent-soft-line)}
+
+/* =================== каркас окна =================== */
+.win{--r:16px;--rimw:1.5px;
+  border-radius:var(--r);padding:var(--rimw);position:relative;overflow:hidden;isolation:isolate;
+  background:var(--rim);box-shadow:var(--drop);color:var(--ink);flex:none}
+.win::before,.win::after{content:"";position:absolute;left:12%;right:12%;height:var(--rimw);z-index:5;
+  border-radius:999px;pointer-events:none;background:var(--rim-hot)}
+.win::before{top:0}.win::after{bottom:0}
+.body{border-radius:calc(var(--r) - var(--rimw));overflow:hidden;position:relative;z-index:1;background:var(--surface)}
+.gloss{position:absolute;inset:0;z-index:4;pointer-events:none;border-radius:inherit;
+  background:var(--gloss);box-shadow:var(--gloss-edge)}
+
+.sp{flex:1}
+hr.sep{border:0;border-top:1px solid var(--line);margin:0}
+
+/* шапка окна */
+.chrome{display:flex;align-items:center;gap:7px;padding:7px 9px}
+.icobtn{width:21px;height:21px;border-radius:6px;border:1px solid transparent;background:none;color:var(--ink-3);
+  display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer;flex:none}
+.icobtn:hover{background:var(--ctl);border-color:var(--ctl-line);color:var(--ink-2)}
+.dot{width:13px;height:13px;border-radius:4px;flex:none;
+  background:linear-gradient(145deg,#4a8cff,#2f5fd0);box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.src{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-3)}
+
+/* чип в шапке */
+.hchip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:450;color:var(--ink-2);
+  background:var(--ctl);border:1px solid var(--ctl-line);border-radius:999px;padding:3px 9px;cursor:pointer;
+  white-space:nowrap}
+.hchip:hover{background:var(--ctl-hover)}
+.hchip.on{color:var(--accent-text);border-color:var(--accent-soft-line);background:var(--accent-soft)}
+.hchip .car{opacity:.5;font-size:9px}
+
+/* поле текста */
+.field{padding:11px 14px;font-size:13px;line-height:1.5;min-height:58px;color:var(--ink)}
+.field .ph{color:var(--ink-3)}
+
+/* дорожка воспроизведения */
+.thin{display:flex;align-items:center;gap:9px;padding:7px 12px}
+.track{flex:1;height:4px;border-radius:999px;background:var(--ctl);position:relative}
+.track i{position:absolute;inset:0 auto 0 0;width:46%;border-radius:999px;background:var(--accent);opacity:.75}
+.track u{position:absolute;left:46%;top:-3px;bottom:-3px;width:1.5px;background:var(--accent);border-radius:999px}
+.tbtn{width:22px;height:22px;border-radius:999px;flex:none;display:flex;align-items:center;justify-content:center;
+  background:var(--ctl);border:1px solid var(--ctl-line);color:var(--ink-2);font-size:9px;cursor:pointer}
+.tm{font-size:11px;color:var(--ink-3);flex:none;font-variant-numeric:tabular-nums}
+
+/* гистограмма — во всех состояниях, одна и та же высота */
+.levels{flex:1;height:44px;display:flex;align-items:center;justify-content:space-between;gap:3px;position:relative;
+  background:var(--ctl);border:1px solid var(--ctl-line);border-radius:10px;padding:0 9px;overflow:hidden}
+.levels .lv{width:3px;flex:none;border-radius:999px;background:var(--accent);opacity:.55;min-height:3px}
+.levels.rec .lv{background:var(--rec);opacity:.7}
+.levels.idle .lv{opacity:.3}
+/* сыгранная часть при воспроизведении */
+.levels .played{position:absolute;top:0;bottom:0;left:0;width:46%;background:var(--accent);opacity:.12;
+  pointer-events:none}
+.levels .head{position:absolute;top:4px;bottom:4px;left:46%;width:1.5px;background:var(--accent);
+  border-radius:999px;pointer-events:none}
+
+/* панель: каркас не меняется между состояниями */
+.panel{position:relative}
+.lvrow{display:flex;align-items:center;gap:9px;padding:0 12px 10px}
+/* Поле держит фиксированную высоту: длинный текст прокручивается внутри,
+   а не раздвигает окно. Это и есть то, из-за чего панель не дёргается. */
+.fieldwrap{position:relative}
+.fieldwrap .field{height:74px;overflow:auto;min-height:0}
+.refine{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--ctl);overflow:hidden}
+.refine i{position:absolute;top:0;bottom:0;left:18%;width:34%;border-radius:999px;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent)}
+.toast.float{position:absolute;left:12px;right:12px;bottom:54px;z-index:6;margin:0;
+  background:var(--pop);border-color:var(--pop-line);box-shadow:var(--pop-drop)}
+
+/* микрофон и строка состояния */
+.statrow{display:flex;align-items:center;gap:9px;padding:4px 12px 8px}
+.mic{width:30px;height:30px;border-radius:999px;flex:none;display:flex;align-items:center;justify-content:center;
+  background:var(--ctl);border:1px solid var(--ctl-line);color:var(--ink-2)}
+.mic.live{background:var(--rec-soft);border-color:var(--rec-line);color:var(--rec-text)}
+.mic.busy{opacity:.5}
+.status{font-size:12px;color:var(--ink-2)}
+.vim{font-size:10px;font-weight:600;letter-spacing:.09em;color:var(--accent-text);background:var(--accent-soft);
+  border-radius:5px;padding:3px 6px;flex:none}
+
+/* кнопки */
+.actions{display:flex;gap:7px;padding:4px 12px 12px}
+.btn{font:inherit;font-size:12px;font-weight:450;color:var(--ink);background:var(--ctl);border:1px solid var(--ctl-line);
+  border-radius:10px;padding:7px 12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
+  gap:6px;white-space:nowrap;letter-spacing:-.004em}
+.btn:hover{background:var(--ctl-hover)}
+.btn.grow{flex:1}
+.btn:disabled{opacity:.4;cursor:default}
+  border-color:transparent;box-shadow:none}
+
+/* Главная кнопка — из того же стекла, что окно, на ступень светлее.
+   В тёмной её выделяет светящаяся кромка, в светлой — высота: светиться
+   на белом нечему, поэтому там кнопка не горит, а отбрасывает тень. */
+.btn.primary{background:var(--ctl-hover);color:var(--ink);
+  border-color:var(--ctl-line);box-shadow:inset 0 1px 0 rgba(255,255,255,.22);
+  position:relative;overflow:hidden}
+.btn.primary::after{content:"";position:absolute;top:0;left:18%;right:18%;
+  height:1px;background:var(--rim-hot)}
+.btn.primary:hover{background:color-mix(in srgb,var(--ctl-hover) 60%,var(--ink) 6%)}
+.btn.primary .kbd{color:var(--ink-3)}
+.btn.icon{padding:7px 10px;color:var(--ink-2)}
+.btn.danger{color:var(--rec-text)}
+.kbd{font-size:11px;font-weight:450;color:var(--ink-3);letter-spacing:0}
+.btn.primary .kbd{color:rgba(255,255,255,.75)}
+:root[data-theme="light"] .btn.primary{background:#fff;border-color:rgba(30,60,110,.16);
+  box-shadow:0 1px 2px rgba(30,50,90,.10),0 3px 10px -3px rgba(30,50,90,.22);color:var(--ink)}
+:root[data-theme="light"] .btn.primary::after{display:none}
+:root[data-theme="light"] .btn.primary:hover{background:#fff;
+  box-shadow:0 1px 2px rgba(30,50,90,.12),0 5px 14px -4px rgba(30,50,90,.28)}
+
+/* тост */
+.toast{display:flex;align-items:center;gap:8px;margin:0 12px 9px;padding:7px 11px;border-radius:10px;
+  font-size:11.5px;color:var(--ink-2);background:var(--surface-2);border:1px solid var(--line)}
+.toast button{font:inherit;font-size:11.5px;font-weight:500;color:var(--accent-text);background:none;border:0;cursor:pointer}
+
+/* всплывающее меню */
+.pop{border-radius:12px;overflow:hidden;background:var(--pop);border:1px solid var(--pop-line);
+  box-shadow:var(--pop-drop);width:200px}
+.pop div{padding:8px 11px;font-size:12px;color:var(--ink);display:flex;align-items:center;gap:8px}
+.pop div+div{border-top:1px solid var(--line)}
+.pop div:hover{background:var(--ctl)}
+.pop .kbd{margin-left:auto}
+.pop .head{font-size:10px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3);
+  padding:8px 11px 5px}
+
+/* селект */
+select.sel{-webkit-appearance:none;appearance:none;font:inherit;font-size:12px;color:var(--ink);
+  background:var(--ctl);border:1px solid var(--ctl-line);border-radius:999px;padding:5px 24px 5px 11px;cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,var(--ink-3) 50%),linear-gradient(135deg,var(--ink-3) 50%,transparent 50%);
+  background-position:calc(100% - 13px) 52%,calc(100% - 9px) 52%;background-size:4px 4px;background-repeat:no-repeat}
+
+/* переключатель */
+.sw{width:34px;height:20px;border-radius:999px;background:var(--ctl);border:1px solid var(--ctl-line);
+  position:relative;flex:none;cursor:pointer}
+.sw i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:999px;background:var(--ink-3);
+  transition:.18s}
+.sw.on{background:var(--accent-2);border-color:transparent}
+.sw.on i{left:16px;background:#fff}
+
+/* ползунок */
+.slider{flex:1;height:4px;border-radius:999px;background:var(--ctl);position:relative;min-width:100px}
+.slider i{position:absolute;inset:0 auto 0 0;width:62%;border-radius:999px;background:var(--accent)}
+.slider u{position:absolute;left:62%;top:50%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:999px;
+  background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+
+/* ===== главное окно ===== */
+.mw-acts{display:flex;flex-direction:column;padding:4px 8px 10px}
+.act{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:9px;font-size:12.5px;
+  color:var(--ink);cursor:pointer;border-bottom:1px solid var(--line)}
+.act:last-child{border-bottom:0}
+.act:hover{background:var(--ctl)}
+.act.sel{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent-soft-line);border-bottom-color:transparent}
+.ico{width:15px;flex:none;opacity:.7;text-align:center;font-size:12px}
+.act .lab{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arw{opacity:.4;font-size:11px}
+.xbtn{font-size:12px;color:var(--ink-3);background:none;border:0;cursor:pointer;padding:2px 4px;border-radius:5px}
+.xbtn:hover{background:var(--ctl-hover);color:var(--ink-2)}
+
+/* ===== настройки ===== */
+.set{display:flex;min-height:330px}
+.nav{width:132px;flex:none;border-right:1px solid var(--line);padding:8px 7px;display:flex;flex-direction:column;gap:1px}
+.nav button{font:inherit;font-size:12px;font-weight:450;color:var(--ink-2);background:none;border:0;text-align:left;
+  padding:7px 9px;border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:7px}
+.nav button:hover{background:var(--ctl)}
+.nav button.on{background:var(--accent-soft);color:var(--accent-text);font-weight:500;
+  box-shadow:inset 0 0 0 1px var(--accent-soft-line)}
+.pane{flex:1;padding:13px 15px;min-width:0}
+.pane h3{font-size:13px;font-weight:600;color:var(--ink);margin:0 0 3px;letter-spacing:-.01em}
+.pane .hint{font-size:11.5px;line-height:1.5;color:var(--ink-3);margin:0 0 14px}
+.srow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink)}
+.srow:last-child{border-bottom:0}
+.srow .lb{flex:1;min-width:0}
+.srow .sub{display:block;font-size:11px;color:var(--ink-3);margin-top:2px;font-weight:400}
+.hk{display:inline-flex;gap:4px}
+.hk span{font-size:11.5px;color:var(--ink);background:var(--ctl);border:1px solid var(--ctl-line);
+  border-radius:6px;padding:3px 7px}
+
+/* карточка модели */
+.model{display:flex;align-items:center;gap:10px;padding:10px;border-radius:11px;background:var(--surface-2);
+  border:1px solid var(--line);margin-bottom:7px}
+.model.on{border-color:var(--accent-soft-line);background:var(--accent-soft)}
+.model .nm{flex:1;min-width:0;font-size:12.5px;color:var(--ink)}
+.model .nm small{display:block;font-size:11px;color:var(--ink-3);margin-top:2px}
+.bar{height:4px;border-radius:999px;background:var(--ctl);position:relative;margin-top:7px}
+.bar i{position:absolute;inset:0 auto 0 0;width:64%;border-radius:999px;background:var(--accent)}
+
+/* ===== первый запуск ===== */
+.setup{padding:18px 18px 16px}
+.setup h3{font-size:15px;font-weight:600;color:var(--ink);margin:0 0 4px;letter-spacing:-.015em}
+.setup .hint{font-size:12px;line-height:1.5;color:var(--ink-3);margin:0 0 15px}
+.chk{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.chk:last-of-type{border-bottom:0}
+.mark{width:19px;height:19px;border-radius:999px;flex:none;display:flex;align-items:center;justify-content:center;
+  font-size:10px;font-weight:700;border:1px solid var(--ctl-line);background:var(--ctl);color:var(--ink-3)}
+.mark.ok{color:var(--ok-text);border-color:color-mix(in srgb,var(--ok-text) 36%,transparent)}
+.mark.warn{color:var(--warn-text);border-color:color-mix(in srgb,var(--warn-text) 36%,transparent)}
+.mark.err{color:var(--rec-text);border-color:var(--rec-line)}
+.chk .t{font-size:12.5px;color:var(--ink)}
+.chk .d{font-size:11.5px;line-height:1.45;color:var(--ink-3);margin-top:2px}
+
+/* модалка */
+.mbackdrop{border-radius:14px;padding:26px 18px;background:var(--surface-2);border:1px solid var(--line);
+  display:flex;justify-content:center}
+.modal{width:290px;border-radius:14px;overflow:hidden;background:var(--pop);border:1px solid var(--pop-line);
+  box-shadow:var(--pop-drop);padding:15px}
+.modal p{font-size:12.5px;line-height:1.5;color:var(--ink);margin:0 0 14px}
+.modal .acts{display:flex;gap:7px;justify-content:flex-end}
+
+/* палитра */
+.sw-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chipc{display:flex;align-items:center;gap:8px;padding:7px 11px 7px 8px;border-radius:10px;
+  background:var(--surface-2);border:1px solid var(--line);font-size:11.5px;color:var(--ink-2)}
+.chipc b{display:block;width:17px;height:17px;border-radius:5px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+
+<div class="themebar">
+  <button id="t-dark"  aria-pressed="true">Тёмная</button>
+  <button id="t-light" aria-pressed="false">Светлая</button>
+</div>
+
+<h1>Slaive — новое оформление</h1>
+<p class="lede">«Холодная кромка» с чипами в шапке, набрано Inter. Переключатель справа вверху показывает оба прочтения одного языка: тёмное стекло и молочное. Все окна приложения ниже — панель диктовки, главное окно, настройки, первый запуск и общий набор элементов.</p>
+
+<!-- ============ ПАНЕЛЬ ============ -->
+<h2>Панель диктовки</h2>
+<p class="lede">Всплывает по хоткею. Язык и перевод живут чипами в шапке — состояние видно, не открывая меню. Редкое (Follow, Journal, роль, переспросить) — под «⋯».</p>
+
+<div class="row-of">
+
+  <div style="width:390px">
+    <span class="tag">Запись</span>
+    <div class="win"><div class="body">
+      <div class="chrome">
+        <button class="icobtn">⚙</button>
+        <span class="src"><span class="dot"></span>Telegram</span>
+        <span class="sp"></span>
+        <span class="hchip">ru <span class="car">▾</span></span>
+        <button class="icobtn">✕</button>
+      </div>
+      <div class="statrow">
+        <div class="mic live"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3.5"/></svg></div>
+        <span class="status">Запись…</span>
+        <span class="sp"></span>
+        <span class="vim">NORMAL</span>
+      </div>
+      <div class="lvrow">
+        <button class="tbtn" disabled style="opacity:.35">▶</button>
+        <div class="levels rec"></div>
+        <span class="tm">0:06</span>
+      </div>
+      <hr class="sep">
+      <div class="fieldwrap"><div class="field"><span class="ph">Говори — текст появится здесь.</span></div></div>
+      <hr class="sep">
+      <div class="actions">
+        <button class="btn primary grow" disabled>Paste <span class="kbd">⏎</span></button>
+        <button class="btn" disabled>Copy <span class="kbd">⌘C</span></button>
+        <button class="btn icon" disabled>⋯</button>
+      </div>
+    </div><div class="gloss"></div></div>
+    <p class="note">Красное живёт только здесь: кольцо микрофона и столбики дорожки. Слово «Запись…» рядом — тот же сигнал без цвета. Во всех остальных состояниях панель холодная.</p>
+  </div>
+
+  <div style="width:390px">
+    <span class="tag">Расшифровка</span>
+    <div class="win"><div class="body">
+      <div class="chrome">
+        <button class="icobtn">⚙</button>
+        <span class="src"><span class="dot"></span>Telegram</span>
+        <span class="sp"></span>
+        <span class="hchip">ru <span class="car">▾</span></span>
+        <button class="icobtn">✕</button>
+      </div>
+      <div class="statrow">
+        <div class="mic busy"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3.5"/></svg></div>
+        <span class="status">Расшифровка…</span>
+        <span class="sp"></span>
+        <span class="vim">NORMAL</span>
+      </div>
+      <div class="lvrow">
+        <button class="tbtn">▶</button>
+        <div class="levels idle"></div>
+        <span class="tm">0:09</span>
+      </div>
+      <hr class="sep">
+      <div class="fieldwrap">
+        <div class="field"><span class="ph">Разбираю запись…</span></div>
+        <div class="refine"><i></i></div>
+      </div>
+      <hr class="sep">
+      <div class="actions">
+        <button class="btn primary grow" disabled>Paste <span class="kbd">⏎</span></button>
+        <button class="btn" disabled>Copy <span class="kbd">⌘C</span></button>
+        <button class="btn icon" disabled>⋯</button>
+      </div>
+    </div><div class="gloss"></div></div>
+    <p class="note">Дорожка замерла на записанном и приглушилась, но высоту держит. Тонкая полоса внизу поля — шлифовка роли диктора; она лежит поверх края, а не отдельной строкой, иначе окно подросло бы.</p>
+  </div>
+
+  <div style="width:390px">
+    <span class="tag">Готово</span>
+    <div class="win"><div class="body">
+      <div class="chrome">
+        <button class="icobtn">⚙</button>
+        <span class="src"><span class="dot"></span>Telegram</span>
+        <span class="sp"></span>
+        <span class="hchip">ru <span class="car">▾</span></span>
+        <span class="hchip on">→ en <span class="car">▾</span></span>
+        <button class="icobtn">✕</button>
+      </div>
+      <div class="statrow">
+        <div class="mic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3.5"/></svg></div>
+        <span class="status">Готово</span>
+        <span class="sp"></span>
+        <span class="vim">NORMAL</span>
+      </div>
+      <div class="lvrow">
+        <button class="tbtn">❚❚</button>
+        <div class="levels playing"><span class="played"></span><span class="head"></span></div>
+        <span class="tm">0:04 / 0:09</span>
+      </div>
+      <hr class="sep">
+      <div class="fieldwrap"><div class="field">Готов продиктовать письмо — открой окно и начнём с первого абзаца, остальное допишем потом.</div></div>
+      <hr class="sep">
+      <div class="actions">
+        <button class="btn primary grow">Paste <span class="kbd">⏎</span></button>
+        <button class="btn">Copy <span class="kbd">⌘C</span></button>
+        <button class="btn icon">⋯</button>
+      </div>
+      <div class="toast float">Текст заменил выделенное.<span class="sp"></span><button>Отменить</button></div>
+    </div><div class="gloss"></div></div>
+    <p class="note">Та же высота, что у двух соседей: окно не дёргается при переходе из записи в расшифровку и дальше. Воспроизведение идёт по той же гистограмме — сыгранное подсвечено, бегунок на месте. Уведомление всплывает поверх, а не раздвигает панель.</p>
+  </div>
+
+  <div style="width:220px">
+    <span class="tag">Меню «⋯»</span>
+    <div class="pop">
+      <div class="head">Отправить</div>
+      <div>Follow <span class="kbd">⌘F</span></div>
+      <div>Journal <span class="kbd">⌘J</span></div>
+      <div class="head">Переделать</div>
+      <div>Переспросить… <span class="kbd">⌘R</span></div>
+      <div>Роль диктора… <span class="kbd">⌘D</span></div>
+    </div>
+    <p class="note">Язык и перевод сюда не попали: они меняют результат молча, поэтому остаются чипами на виду.</p>
+  </div>
+
+</div>
+
+<!-- ============ ГЛАВНОЕ ОКНО ============ -->
+<h2>Главное окно</h2>
+<p class="lede">Работа с захваченным текстом: источник, формат вставки, действия ИИ и недавнее. Та же шапка с чипами, тот же единственный сплошной Paste.</p>
+
+<div class="row-of">
+  <div style="width:400px">
+    <span class="tag">Список действий</span>
+    <div class="win"><div class="body">
+      <div class="chrome">
+        <button class="icobtn">⚙</button>
+        <span class="src"><span class="dot"></span>Telegram</span>
+        <span class="sp"></span>
+        <span class="hchip">Rich <span class="car">▾</span></span>
+        <span class="hchip on">→ en <span class="car">▾</span></span>
+        <button class="icobtn">✕</button>
+      </div>
+      <div class="field">Готов продиктовать письмо — открой окно и начнём с первого абзаца, остальное допишем потом.</div>
+      <hr class="sep">
+      <div class="actions" style="padding-bottom:4px">
+        <button class="btn primary grow">Paste <span class="kbd">⌘⏎</span></button>
+        <button class="btn">Copy <span class="kbd">⌘C</span></button>
+        <button class="btn icon">⋯</button>
+      </div>
+      <div class="thin" style="padding-top:2px;padding-bottom:2px">
+        <span class="vim">NORMAL</span><span class="sp"></span>
+        <button class="btn icon" style="padding:4px 9px;font-size:11.5px">История <span class="kbd">⌘Y</span></button>
+      </div>
+      <div class="mw-acts">
+        <div class="act sel"><span class="ico">◇</span><span class="lab">Translate</span><span class="kbd">⌘1</span><span class="arw">›</span></div>
+        <div class="act"><span class="ico">✦</span><span class="lab">Ask AI</span><span class="kbd">⌘2</span></div>
+        <div class="act"><span class="ico">✧</span><span class="lab">Generate</span><span class="kbd">⌘3</span></div>
+        <div class="act"><span class="ico">⌁</span><span class="lab">Fix</span><span class="kbd">⌘4</span></div>
+        <div class="act"><span class="ico">⇥</span><span class="lab">Shorten</span><span class="kbd">⌘5</span></div>
+        <div class="act"><span class="ico">↻</span><span class="lab">Summarize → заметка</span><button class="xbtn">✕</button></div>
+      </div>
+    </div><div class="gloss"></div></div>
+    <p class="note">Формат вставки (Rich / Markdown / Plain) тоже стал чипом: три кнопки в ряд занимали целую строку ради выбора, который делают раз в месяц.</p>
+  </div>
+
+  <div style="width:400px">
+    <span class="tag">Предложение ИИ</span>
+    <div class="win"><div class="body">
+      <div class="chrome">
+        <button class="icobtn">⚙</button>
+        <span class="src"><span class="dot"></span>Telegram</span>
+        <span class="sp"></span>
+        <span class="hchip">Rich <span class="car">▾</span></span>
+        <button class="icobtn">✕</button>
+      </div>
+      <div style="padding:9px 13px 4px;font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)">Shorten · предложение</div>
+      <div class="field" style="padding-top:4px">Открой окно — начнём с первого абзаца, остальное допишем потом.</div>
+      <hr class="sep">
+      <div class="actions">
+        <button class="btn primary grow">Принять <span class="kbd">⏎</span></button>
+        <button class="btn grow">Отменить <span class="kbd">⎋</span></button>
+      </div>
+    </div><div class="gloss"></div></div>
+
+    <div style="height:18px"></div>
+    <span class="tag">Ошибка</span>
+    <div class="win"><div class="body">
+      <div class="chrome">
+        <button class="icobtn">⚙</button><span class="src"><span class="dot"></span>Telegram</span>
+        <span class="sp"></span><button class="icobtn">✕</button>
+      </div>
+      <div style="display:flex;gap:9px;padding:11px 13px">
+        <span class="mark err" style="margin-top:1px">✕</span>
+        <div>
+          <div style="font-size:12.5px;color:var(--ink)">Ключ OpenAI не принят</div>
+          <div class="d" style="font-size:11.5px;color:var(--ink-3);margin-top:3px;line-height:1.45">Проверь ключ в настройках — текст остался нетронутым.</div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn grow">Открыть настройки</button>
+        <button class="btn grow">Закрыть <span class="kbd">⎋</span></button>
+      </div>
+    </div><div class="gloss"></div></div>
+    <p class="note">Ошибка отличается знаком и словом, не только цветом: красный может не дойти до человека, который его не различает.</p>
+  </div>
+</div>
+
+<!-- ============ НАСТРОЙКИ ============ -->
+<h2>Настройки</h2>
+<p class="lede">Левый столбец разделов, справа — панель. Выбранный раздел подсвечен тем же синим, что и активный чип: один акцент на всё приложение.</p>
+
+<div class="row-of">
+  <div style="width:530px">
+    <span class="tag">Горячие клавиши</span>
+    <div class="win" style="--r:18px"><div class="body"><div class="set">
+      <div class="nav">
+        <button>Audio</button>
+        <button>Models</button>
+        <button>Recognition</button>
+        <button class="on">Shortcuts</button>
+        <button>AI</button>
+        <button>Appearance</button>
+        <button>License</button>
+      </div>
+      <div class="pane">
+        <h3>Горячие клавиши</h3>
+        <p class="hint">Диктовка работает по удержанию: нажал — пишет, отпустил — расшифровывает.</p>
+        <div class="srow"><span class="lb">Диктовка<span class="sub">Удержание запускает запись</span></span><span class="hk"><span>⌘</span><span>F1</span></span></div>
+        <div class="srow"><span class="lb">Захват выделенного</span><span class="hk"><span>⌥</span><span>Space</span></span></div>
+        <div class="srow"><span class="lb">Вставить из панели</span><span class="hk"><span>⏎</span></span></div>
+        <div class="srow"><span class="lb">Скопировать</span><span class="hk"><span>⌘</span><span>C</span></span></div>
+        <div class="srow"><span class="lb">Отправить в главное окно</span><span class="hk"><span>⌘</span><span>F</span></span></div>
+      </div>
+    </div></div><div class="gloss"></div></div>
+  </div>
+
+  <div style="width:530px">
+    <span class="tag">Модели · идёт загрузка</span>
+    <div class="win" style="--r:18px"><div class="body"><div class="set">
+      <div class="nav">
+        <button>Audio</button>
+        <button class="on">Models</button>
+        <button>Recognition</button>
+        <button>Shortcuts</button>
+        <button>AI</button>
+        <button>Appearance</button>
+        <button>License</button>
+      </div>
+      <div class="pane">
+        <h3>Модели</h3>
+        <p class="hint">Расшифровка идёт на твоей машине. Чем крупнее модель, тем точнее и медленнее.</p>
+        <div class="model on">
+          <div class="nm">Large v3 <small>1.6 ГБ · загружена</small></div>
+          <span class="hchip on">Выбрана</span>
+        </div>
+        <div class="model">
+          <div class="nm">Medium <small>769 МБ · качаю, 64 %</small>
+            <div class="bar"><i></i></div>
+          </div>
+          <button class="btn" style="padding:5px 10px;font-size:11.5px">Отменить</button>
+        </div>
+        <div class="model">
+          <div class="nm">Small <small>466 МБ</small></div>
+          <button class="btn" style="padding:5px 10px;font-size:11.5px">Скачать</button>
+        </div>
+      </div>
+    </div></div><div class="gloss"></div></div>
+  </div>
+
+  <div style="width:530px">
+    <span class="tag">Внешний вид и звук</span>
+    <div class="win" style="--r:18px"><div class="body"><div class="set">
+      <div class="nav">
+        <button>Audio</button>
+        <button>Models</button>
+        <button>Recognition</button>
+        <button>Shortcuts</button>
+        <button>AI</button>
+        <button class="on">Appearance</button>
+        <button>License</button>
+      </div>
+      <div class="pane">
+        <h3>Внешний вид</h3>
+        <p class="hint">Панель всегда поверх других окон и не появляется в переключателе приложений.</p>
+        <div class="srow"><span class="lb">Тема</span><select class="sel"><option>Системная</option><option>Тёмная</option><option>Светлая</option></select></div>
+        <div class="srow"><span class="lb">Прозрачность панели</span><span class="slider"><i></i><u></u></span></div>
+        <div class="srow"><span class="lb">Показывать уровень звука<span class="sub">Дорожка в панели во время записи</span></span><span class="sw on"><i></i></span></div>
+        <div class="srow"><span class="lb">Звук при старте записи</span><span class="sw"><i></i></span></div>
+        <div class="srow"><span class="lb">Запускать вместе с системой</span><span class="sw on"><i></i></span></div>
+      </div>
+    </div></div><div class="gloss"></div></div>
+  </div>
+</div>
+
+<!-- ============ ПЕРВЫЙ ЗАПУСК ============ -->
+<h2>Первый запуск</h2>
+<p class="lede">Проверка окружения до того, как человек нажмёт хоткей и ничего не произойдёт.</p>
+
+<div class="row-of">
+  <div style="width:400px">
+    <span class="tag">Проверка</span>
+    <div class="win"><div class="body"><div class="setup">
+      <h3>Проверка окружения</h3>
+      <p class="hint">Три вещи, без которых диктовка не заработает.</p>
+      <div class="chk"><span class="mark ok">✓</span><div><div class="t">Микрофон</div><div class="d">MacBook Pro Microphone — доступ выдан.</div></div></div>
+      <div class="chk"><span class="mark warn">!</span><div><div class="t">Модель распознавания</div><div class="d">Не скачана. Large v3, 1.6 ГБ — скачается один раз.</div></div></div>
+      <div class="chk"><span class="mark err">✕</span><div><div class="t">Универсальный доступ</div><div class="d">Без него Slaive не сможет вставлять текст в другие приложения.</div></div></div>
+      <div style="display:flex;gap:7px;margin-top:15px">
+        <button class="btn primary grow">Открыть Системные настройки</button>
+        <button class="btn">Проверить снова</button>
+      </div>
+    </div></div><div class="gloss"></div></div>
+    <p class="note">Знак, слово и цвет работают вместе. Снимите цвет — смысл останется.</p>
+  </div>
+
+  <div style="width:400px">
+    <span class="tag">Готово</span>
+    <div class="win"><div class="body"><div class="setup">
+      <h3>Всё готово</h3>
+      <p class="hint">Удерживай ⌘F1 в любом приложении и говори. Отпустишь — Slaive расшифрует и вставит текст туда, где стоял курсор.</p>
+      <div style="display:flex;justify-content:center;padding:14px 0 18px">
+        <div class="mic" style="width:52px;height:52px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3.5"/></svg></div>
+      </div>
+      <button class="btn primary" style="width:100%">Начать пользоваться</button>
+    </div></div><div class="gloss"></div></div>
+  </div>
+
+  <div style="width:330px">
+    <span class="tag">Подтверждение</span>
+    <div class="mbackdrop">
+      <div class="modal">
+        <p>Удалить всю историю? Записи и расшифровки будут стёрты без возможности вернуть.</p>
+        <div class="acts">
+          <button class="btn">Отмена <span class="kbd">⎋</span></button>
+          <button class="btn danger">Удалить всё</button>
+        </div>
+      </div>
+    </div>
+    <p class="note">Опасное действие красит подпись, а не заливку: сплошная кнопка в приложении одна — та, которую хочешь нажать.</p>
+  </div>
+</div>
+
+<!-- ============ ЭЛЕМЕНТЫ ============ -->
+<h2>Набор элементов</h2>
+<p class="lede">То, из чего собраны все окна выше. В Stylebook каждый получит имя и правило.</p>
+
+<div class="row-of" style="gap:22px">
+  <div class="stack">
+    <span class="tag">Кнопки</span>
+    <div style="display:flex;gap:7px;flex-wrap:wrap;max-width:330px">
+      <button class="btn primary">Paste <span class="kbd">⏎</span></button>
+      <button class="btn">Copy <span class="kbd">⌘C</span></button>
+      <button class="btn icon">⋯</button>
+      <button class="btn danger">Удалить всё</button>
+      <button class="btn" disabled>Недоступно</button>
+    </div>
+  </div>
+  <div class="stack">
+    <span class="tag">Чипы</span>
+    <div style="display:flex;gap:7px;flex-wrap:wrap">
+      <span class="hchip">ru <span class="car">▾</span></span>
+      <span class="hchip on">→ en <span class="car">▾</span></span>
+      <span class="hchip">Rich <span class="car">▾</span></span>
+      <span class="vim">NORMAL</span>
+    </div>
+  </div>
+  <div class="stack">
+    <span class="tag">Поля</span>
+    <div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap">
+      <select class="sel"><option>Системная</option></select>
+      <span class="sw on"><i></i></span>
+      <span class="sw"><i></i></span>
+      <span class="slider" style="width:120px"><i></i><u></u></span>
+      <span class="hk"><span>⌘</span><span>F1</span></span>
+    </div>
+  </div>
+  <div class="stack">
+    <span class="tag">Знаки состояний</span>
+    <div style="display:flex;gap:9px">
+      <span class="mark ok">✓</span><span class="mark warn">!</span><span class="mark err">✕</span>
+    </div>
+  </div>
+</div>
+
+<div class="sw-grid" id="swatches"></div>
+
+<script>
+// Дорожка уровня
+const SHAPE=[14,26,48,70,42,58,31,86,52,22,39,61,28,46,17,35,9,24,55,78,44,62,30,90,
+             50,20,37,66,25,43,15,33,71,49,27,58,36,80,41,19,52,64,23,45,12,29,57,34];
+document.querySelectorAll('.levels').forEach(b=>SHAPE.forEach(h=>{
+  const d=document.createElement('div');d.className='lv';d.style.height=h+'%';b.appendChild(d)}));
+
+// Палитра
+const TOKENS=['--ink','--ink-2','--ink-3','--accent','--accent-2','--accent-text','--rec','--ok-text','--warn-text','--line'];
+const box=document.getElementById('swatches');
+function paint(){
+  const cs=getComputedStyle(document.documentElement);
+  box.innerHTML=TOKENS.map(t=>
+    `<span class="chipc"><b style="background:${cs.getPropertyValue(t)}"></b>${t}</span>`).join('');
+}
+// Тема
+const dark=document.getElementById('t-dark'),light=document.getElementById('t-light');
+function set(th){
+  document.documentElement.dataset.theme=th;
+  dark.setAttribute('aria-pressed',th==='dark');
+  light.setAttribute('aria-pressed',th==='light');
+  paint();
+}
+dark.onclick=()=>set('dark'); light.onclick=()=>set('light');
+
+paint();
+</script>
+</body>
+</html>

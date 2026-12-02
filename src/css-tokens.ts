@@ -162,20 +162,85 @@ function parse(css: string): Declaration[] {
   return out
 }
 
+/** Все объявления файла: селектор, свойство, значение. */
+export function findAllDeclarations(css: string): Declaration[] {
+  return parse(css)
+}
+
+export function stripComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, '')
+}
+
+export type Block = {
+  /** Селектор как есть, пробелы схлопнуты; у @media — всё условие. */
+  selector: string
+  /** Селекторы открытых снаружи блоков, от внешнего к внутреннему. */
+  parents: string[]
+  /** Тело между скобками, вложенные блоки внутри остаются. */
+  body: string
+  /** Позиция открывающей скобки в тексте без комментариев — для порядка блоков. */
+  start: number
+}
+
+/**
+ * Все блоки файла, включая вложенные. Комментарии вырезаются до разбора, так
+ * что слово селектора в комментарии блоком не считается — подстрока по сырому
+ * тексту тут ошибалась (indexOf находил упоминание в прозе раньше правила).
+ */
+export function findBlocks(css: string): Block[] {
+  const src = stripComments(css)
+  const out: Block[] = []
+  const open: { selector: string; start: number }[] = []
+  let head = 0
+  let quote = ''
+  let paren = 0
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i]
+    if (quote) {
+      if (ch === quote) quote = ''
+    } else if (ch === '"' || ch === "'") quote = ch
+    else if (ch === '(') paren++
+    else if (ch === ')') paren = Math.max(0, paren - 1)
+    else if (paren > 0) continue
+    else if (ch === '{') {
+      open.push({ selector: src.slice(head, i).trim().replace(/\s+/g, ' '), start: i })
+      head = i + 1
+    } else if (ch === ';') head = i + 1
+    else if (ch === '}') {
+      const b = open.pop()
+      if (b) {
+        out.push({
+          selector: b.selector,
+          parents: open.map((o) => o.selector),
+          body: src.slice(b.start + 1, i),
+          start: b.start,
+        })
+      }
+      head = i + 1
+    }
+  }
+  return out.sort((a, b) => a.start - b.start)
+}
+
 export function findDeclarations(css: string, prop: string): Declaration[] {
   const wanted = prop.toLowerCase()
   return parse(css).filter((d) => d.prop === wanted)
 }
 
+/**
+ * Литералы цвета вне исключённых селекторов. `ignore` сверяется с селектором
+ * ЦЕЛИКОМ (каждая часть списка через запятую, пробелы схлопнуты), а не подстрокой:
+ * `:root[data-theme="dark"] .hint` — правило компонента, а не блок токенов, и
+ * подстрока `:root` его раньше пропускала.
+ */
 export function findColorLiterals(
   css: string,
   opts: { ignore?: readonly string[] } = {},
 ): Declaration[] {
-  const ignore = opts.ignore ?? []
+  const ignore = new Set((opts.ignore ?? []).map((s) => s.trim().replace(/\s+/g, ' ')))
+  const ignored = (selector: string) =>
+    selector.split(',').every((part) => ignore.has(part.trim().replace(/\s+/g, ' ')))
   return parse(css).filter(
-    (d) =>
-      COLOR_PROPS.test(d.prop) &&
-      isColorLiteral(d.value) &&
-      !ignore.some((s) => d.selector.includes(s)),
+    (d) => COLOR_PROPS.test(d.prop) && isColorLiteral(d.value) && !ignored(d.selector),
   )
 }

@@ -56,6 +56,8 @@ import {
 import { parseLanguageList } from './action-tree'
 import { applySmartReplaces, type SmartReplace } from './smart-replace'
 import { formatJournalEntry } from './journal'
+import { escapeAction, vimCloseAction } from './overlay-escape'
+import { formatTrackTime } from './format'
 
 type Phase = 'idle' | 'recording' | 'transcribing' | 'ready' | 'error'
 
@@ -90,14 +92,18 @@ Vim.defineAction('slaiveClose', () => vimActionTargets.onClose())
 Vim.mapCommand('<Esc>', 'action', 'slaiveClose', {}, { context: 'normal' })
 
 // Ширина одного бара дорожки и зазор между ними — должны совпадать с
-// `.overlay .level` (flex: 0 0 2px) и `.overlay .levels` (gap: 1px) в
+// `.overlay .level` (flex: 0 0 1.5px) и `.overlay .levels` (gap: 1px) в
 // styles.css. Раньше здесь была фиксированная константа (200 баров),
 // подобранная не от ширины контейнера, а "на глаз" — из-за этого дорожка
 // либо вылезала за правый край панели (баров помещалось больше, чем
 // хватало ширины), либо начинала сдвигаться слишком поздно (баров
 // помещалось меньше, чем задавал жёсткий предел). Предел теперь считается
 // от реальной ширины контейнера, поэтому оба симптома пропадают вместе.
-const BAR_WIDTH_PX = 2
+//
+// Охват живой дорожки — около 6 секунд (замер раз в 50 мс): столбик 1.5px и шаг
+// 1px, 2.5px на замер, ~119 замеров в ~298px дорожки. Это свойство продукта, а
+// не оформления: толще и реже (3px + 3px) давали бы ~2.5 с, вдвое короче память.
+const BAR_WIDTH_PX = 1.5
 const BAR_GAP_PX = 1
 const BAR_FOOTPRINT_PX = BAR_WIDTH_PX + BAR_GAP_PX
 
@@ -153,6 +159,30 @@ const OVERLAY_MIN_HEIGHT_PX = 240
 // экрана, чем сейчас, или понадобится корректная работа на нестандартно
 // маленьких внешних мониторах.
 const OVERLAY_MAX_HEIGHT_PX = 640
+
+// Сколько живёт тост «текст заменён, вернуть?», прежде чем уйти сам. Кнопка
+// Dismiss делает то же самое руками: снимок прежнего текста пропадает.
+const OVERLAY_TOAST_MS = 10_000
+
+// Один замер громкости приходит раз в 50 мс (см. displayLevels) — по этому
+// шагу считается время на дорожке, пока PCM записи ещё не загружен.
+const LEVEL_FRAME_S = 0.05
+
+// Раскрыть нативный список селекта: сфокусировать и показать. Именно
+// РАСКРЫТЬ, а не только сфокусировать: в открытом списке стрелки ходят по
+// пунктам, не меняя значения, Enter выбирает (fires change), Escape
+// закрывает без выбора. Селектора может не быть (роли не заведены) или он
+// отключён (повтор/правка уже идёт) — оба случая закрывает проверка элемента.
+function openPicker(el: HTMLSelectElement | null) {
+  if (!el || el.disabled) return
+  el.focus()
+  try {
+    el.showPicker()
+  } catch {
+    // Нет transient activation или старый WebKit — остаётся фокус, на
+    // macOS стрелка вниз раскрывает сфокусированный список сама.
+  }
+}
 
 const LABEL: Record<Phase, string> = {
   idle: 'Hold the hotkey and speak',
@@ -648,6 +678,51 @@ export function Overlay() {
   const langForceRef = useRef<HTMLSelectElement>(null)
   const roleSelectRef = useRef<HTMLSelectElement>(null)
 
+  // Меню «⋯» (Follow, Journal, «Redo as», роль). Состояние и ref в паре: ref
+  // читает глобальный обработчик клавиш, навешенный один раз на mount
+  // (deps: []), состояние рисует меню. openRoleAfterMenuRef — Cmd+D при
+  // закрытом меню: селект роли лежит внутри него, и раскрыть список можно,
+  // только когда меню уже показано (эффект ниже).
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuOpenRef = useRef(false)
+  const openRoleAfterMenuRef = useRef(false)
+  const setMenu = (open: boolean) => {
+    menuOpenRef.current = open
+    setMenuOpen(open)
+  }
+  // Скрытие панели сбрасывает меню: следующий показ не должен начинаться с
+  // открытого «⋯». Свои пути скрытия (Escape, ✕, vim) идут через hidePanel;
+  // скрытие со стороны Rust (после Paste, Follow, хоткей) сбрасывает меню
+  // уже при ПОКАЗЕ — по событию `overlay:shown` от Rust (show_overlay), потому
+  // что стреляет ли visibilitychange в скрытом окне WKWebView, неизвестно.
+  // visibilitychange оставлен вторым рубежом: он не мешает, а в окне, которое
+  // успело увидеть скрытие, сработает раньше. В отличие от blur он не
+  // срабатывает, когда раскрывается нативный список роли: окно остаётся видимым.
+  const hidePanel = () => {
+    setMenu(false)
+    hideOverlay()
+  }
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') setMenu(false)
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [])
+  useEffect(() => {
+    if (!menuOpen || !openRoleAfterMenuRef.current) return
+    openRoleAfterMenuRef.current = false
+    openPicker(roleSelectRef.current)
+  }, [menuOpen])
+
+  // Тост с Undo уходит сам: снимок прежнего текста — не архив, а шанс
+  // передумать сразу после замены. Тот же итог, что у кнопки Dismiss.
+  useEffect(() => {
+    if (replaced === null) return
+    const t = setTimeout(() => setReplaced(null), OVERLAY_TOAST_MS)
+    return () => clearTimeout(t)
+  }, [replaced, replacedNotice])
+
   // Корень панели — источник измерения для авто-высоты окна (часть 2, см.
   // эффект ResizeObserver ниже).
   const rootRef = useRef<HTMLDivElement>(null)
@@ -797,6 +872,7 @@ export function Overlay() {
         // новой записи поле очищается, при дозаписи — меняется), поэтому
         // предложение вернуть его теряет смысл вместе с началом записи.
         setReplaced(null)
+        setMenu(false)
         setRetranscribeError('')
         setRefineError('')
         // PCM всегда перечитываем заново: при дозаписи бэкенд склеил новый
@@ -946,6 +1022,8 @@ export function Overlay() {
         activeRoleIdRef.current = effectiveId
         refine(autoRole ?? undefined)
       }),
+      // Панель показана (show_overlay в Rust): меню «⋯» не переживает скрытие.
+      listen('overlay:shown', () => setMenu(false)),
       listen<string>('rec:device-fallback', (e) => {
         setDeviceNotice(e.payload)
       }),
@@ -1005,9 +1083,10 @@ export function Overlay() {
   }, [])
 
   // Голос в кадре: 0 — тишина/не пишем, 1..3 — ступени громкости. По нему
-  // микрофон слегка «дышит» масштабом — и только он: бейдж ON AIR голос не
-  // отслеживает, он горит всю запись и говорит одно, «вас записывают» (см.
-  // разметку ниже). Речь несут масштаб микрофона и дорожка уровня: пока они
+  // микрофон слегка «дышит» масштабом — и только он: красное кольцо микрофона
+  // голос не отслеживает, оно горит всю запись и говорит одно, «вас
+  // записывают» (см. разметку ниже). Речь несут масштаб микрофона и дорожка
+  // уровня: пока они
   // неподвижны во время речи, видно, что микрофон не слышит.
   // Вне записи — всегда 0: дышать нечему, записи нет.
   // Берём максимум за последние 4 замера (~200 мс), а не последний: замеры
@@ -1220,7 +1299,9 @@ export function Overlay() {
   // ref им не достать).
   useEffect(() => {
     vimActionTargets.onPaste = onPaste
-    vimActionTargets.onClose = () => hideOverlay()
+    // Первый Escape в normal-режиме закрывает открытое меню, а не панель.
+    vimActionTargets.onClose = () =>
+      vimCloseAction(menuOpenRef.current) === 'close-menu' ? setMenu(false) : hidePanel()
   })
 
   // Единый глобальный обработчик клавиш — не на редакторе, а на window, но
@@ -1261,16 +1342,30 @@ export function Overlay() {
         // его в первую очередь, независимо от фокуса редактора — иначе если
         // фокус случайно остался на редакторе, Escape ушёл бы в Vim вместо
         // закрытия слоя.
-        if (showAccessModalRef.current) {
-          setShowAccessModal(false)
-          return
+        // Порядок веток — в escapeAction (overlay-escape.ts): его проверяет тест.
+        switch (
+          escapeAction({
+            accessModal: showAccessModalRef.current,
+            permissionPane: Boolean(permissionPaneRef.current),
+            menuOpen: menuOpenRef.current,
+            editorFocused,
+          })
+        ) {
+          case 'close-access-modal':
+            setShowAccessModal(false)
+            break
+          case 'close-permission-pane':
+            setPermissionPane(null)
+            break
+          case 'close-menu':
+            setMenu(false)
+            break
+          case 'hide-panel':
+            hidePanel()
+            break
+          case 'leave-to-editor':
+            break
         }
-        if (permissionPaneRef.current) {
-          setPermissionPane(null)
-          return
-        }
-        if (editorFocused) return // редактор/vim разберётся сам
-        hideOverlay()
         return
       }
       // Раскрытие селекторов с клавиатуры — Cmd+R для «Redo as», Cmd+D для
@@ -1286,16 +1381,14 @@ export function Overlay() {
         if (pickerFor.disabled) return
         // preventDefault в том числе отбирает Cmd+R у перезагрузки webview.
         e.preventDefault()
-        pickerFor.focus()
-        // Именно РАСКРЫТЬ список, а не только сфокусировать: в открытом
-        // списке стрелки ходят по пунктам, не меняя значения, Enter выбирает
-        // (fires change), Escape закрывает без выбора.
-        try {
-          pickerFor.showPicker()
-        } catch {
-          // Нет transient activation или старый WebKit — остаётся фокус, на
-          // macOS стрелка вниз раскрывает сфокусированный список сама.
+        // Селект роли лежит в меню «⋯»: при закрытом меню его сперва
+        // показываем, а список раскрывает эффект после отрисовки.
+        if (pickerFor === roleSelectRef.current && !menuOpenRef.current) {
+          openRoleAfterMenuRef.current = true
+          setMenu(true)
+          return
         }
+        openPicker(pickerFor)
         return
       }
       if (matchesShortcut(e, pasteShortcutRef.current)) {
@@ -1588,96 +1681,151 @@ export function Overlay() {
     return () => cancelAnimationFrame(raf)
   }, [isPlaying, duration])
 
+  // «Redo as» недоступен, пока пересчитывать нечего или пересчёт уже идёт.
+  const redoDisabled = phase !== 'ready' || !hasRecording || retranscribing
+  // Время справа от дорожки: при проигрывании «прошло / всего», иначе
+  // длительность. Пока PCM не загружен (duration === 0), длительность — число
+  // замеров на шаг кадра.
+  // ponytail: оценка по числу замеров до первой загрузки PCM, усложнять до
+  // точной длины записи от бэкенда, если расхождение с проигрыванием заметят.
+  const totalSeconds = duration > 0 ? duration : levels.length * LEVEL_FRAME_S
+  const timeLabel = formatTrackTime(
+    playheadPct !== null && duration > 0 ? playheadPct * duration : null,
+    playheadPct !== null && duration > 0 ? duration : totalSeconds,
+  )
+
   return (
     // data-tauri-drag-region на корне: Tauri стартует перетаскивание только
     // когда нажатие пришлось РОВНО в элемент с атрибутом (event.target, не
-    // ближайший предок), поэтому любое пустое место панели — padding, зазоры
-    // между рядами — двигает окно, а всё интерактивное (кнопки, редактор,
+    // ближайший предок), поэтому двигают окно корень, шапка с её пружиной и
+    // строка статуса (зазоров между рядами у каркаса нет: gap 0, у рядов
+    // свои padding, и нажатие в них попадает в сам ряд), а всё интерактивное (кнопки, редактор,
     // дорожка с перемоткой) остаётся собой: нажатие в них попадает в ребёнка
     // без атрибута. Тот же атрибут стоит на «мёртвых» текстовых узлах ниже
-    // (шапка источника, строка статуса) — их собственные узлы иначе съели бы
-    // нажатие; полоса сверху (.overlay-drag-region) остаётся для верхнего
-    // padding, где нажатие перехватывал бы корень, но полоса была раньше и
-    // держит зону между угловыми кнопками.
+    // (шапка и источник, строка статуса) — их собственные узлы иначе съели бы
+    // нажатие. Отдельной полосы перетаскивания сверху больше нет: верхний
+    // край панели — сама шапка.
     <div className="overlay chassis" ref={rootRef} data-tauri-drag-region>
-      {/* Close переехал сюда из ряда действий (часть 1 брифа) — это
-          закрытие окна, а не действие над результатом, и вешается в
-          привычный верхний угол панели, как обычно закрываются панели.
-          Escape по-прежнему закрывает панель тем же путём (см. глобальный
-          обработчик клавиш ниже) — эта кнопка лишь даёт кликабельную
-          альтернативу, поведение не дублирует и не переопределяет. */}
-      {/* Настройки рядом с закрытием: обе кнопки управляют окном, а не
-          текстом, поэтому живут в одном углу и вне сетки действий — по той
-          же причине, по которой оттуда в своё время уехали Play и Close. */}
-      {/* Область перетаскивания окна — пустая полоса сверху панели, под
-          которую уже зарезервирован верхний padding (32px, см. .overlay в
-          styles.css: место оставлено под .overlay-close/.overlay-settings,
-          чтобы они не наезжали на шапку источника/строку статуса). Панель
-          borderless (decorations: false в tauri.conf.json), системной
-          титульной строки для перетаскивания у неё нет вовсе — без этого
-          элемента окно было бы неподвижно.
-
-          Это НЕ вся панель: дорожка уровня поддерживает клик-и-протяжку для
-          перемотки (onLevelsPointerDown/Move/Up), поле — редактор, а кнопки —
-          кнопки, и `data-tauri-drag-region` на любом из них перехватывал бы
-          обычный клик под перетаскивание окна. Единственное место, где это
-          безопасно, — сама пустая полоса: обе угловые кнопки лежат поверх
-          неё (z-index: 2 против z-index: 1 ниже) и остаются кликабельными,
-          попадание мимо них по той же полосе двигает окно.
-
+      {/* Строка 1, шапка: ⚙ · источник · (пружина) · чип языка · чип перевода
+          · ✕. Нужно право core:window:allow-start-dragging в capabilities. Шапка не переносится (nowrap), длинное имя источника режется
+          многоточием, а не растит окно. Отдельной полосы перетаскивания больше
+          нет: за пустое место шапки (пружина, поля) окно двигает сама шапка.
           Позиция окна НЕ запоминается между запусками — `center: true` в
-          tauri.conf.json продолжает центрировать панель при каждом старте
-          приложения, перетаскивание живёт только пока окно не пересоздано
-          (панель скрывается, а не закрывается, пока приложение работает —
-          см. show_overlay/hide_overlay в commands.rs, — поэтому позиция и
-          так переживает Close/Show внутри одного запуска без специального
-          кода). Сознательное упрощение, не забытое: центр — предсказуемое
-          место, которое не может оказаться за пределами экрана, если между
-          запусками сменился монитор или его разрешение, а сохранённая
-          позиция может.
+          tauri.conf.json центрирует панель при каждом старте; перетаскивание
+          живёт, пока окно не пересоздано (панель скрывается, а не
+          закрывается, см. show_overlay/hide_overlay в commands.rs).
+          Центр — предсказуемое место, которое не окажется за пределами
+          экрана, если между запусками сменился монитор.
           // ponytail: позиция окна не сохраняется на диск между запусками,
           // усложнить до settings.json (как windowOpacity) с проверкой
           // «координата всё ещё на каком-то экране» через
           // availableMonitors(), когда пользователи попросят её помнить. */}
-      <div className="overlay-drag-region" data-tauri-drag-region />
-      <button
-        type="button"
-        className="overlay-settings"
-        onClick={() => openSettingsWindow()}
-        aria-label="Settings"
-        title="Settings"
-      >
-        ⚙
-      </button>
-      <button
-        type="button"
-        className="overlay-close"
-        onClick={() => hideOverlay()}
-        aria-label="Close"
-        title="Close"
-      >
-        ×
-      </button>
-      {sourceApp && (
-        // Шапка не интерактивна — за неё естественно браться, чтобы двигать
-        // панель, поэтому атрибут и на контейнере, и на самих узлах текста и
-        // иконки: Tauri смотрит ровно на event.target (см. корень выше).
-        <div className="source-app" data-tauri-drag-region>
-          {sourceApp.icon && (
-            <img
-              className="source-app-icon"
-              src={sourceApp.icon}
-              alt=""
-              draggable={false}
-              data-tauri-drag-region
-            />
-          )}
-          <span className="source-app-name" data-tauri-drag-region>{sourceApp.name}</span>
-        </div>
-      )}
-      {/* Атрибут на ряду — двигает окно только пустое место ряда: нажатие в
-          микрофон или бейдж режима попадает в их собственные узлы. */}
-      <div className="row" data-tauri-drag-region>
+      <div className="overlay-chrome" data-tauri-drag-region>
+        <button
+          type="button"
+          className="overlay-settings"
+          onClick={() => openSettingsWindow()}
+          aria-label="Settings"
+          title="Settings"
+        >
+          ⚙
+        </button>
+        {sourceApp && (
+          // Источник не интерактивен — за него естественно браться, чтобы
+          // двигать панель, поэтому атрибут и на контейнере, и на самих узлах:
+          // Tauri смотрит ровно на event.target (см. корень).
+          <div className="source-app" data-tauri-drag-region>
+            {sourceApp.icon && (
+              <img
+                className="source-app-icon"
+                src={sourceApp.icon}
+                alt=""
+                draggable={false}
+                data-tauri-drag-region
+              />
+            )}
+            <span className="source-app-name src-name" data-tauri-drag-region>{sourceApp.name}</span>
+          </div>
+        )}
+        <span className="overlay-spring" data-tauri-drag-region />
+        {/* Чип языка — и факт («Detected»/«Forced»), и «Redo as»: поверх чипа
+            лежит прозрачный нативный select, поэтому список, фокус и Cmd+R
+            (см. обработчик клавиш) работают как раньше. Принудительный язык —
+            разовое переопределение, молча меняющее результат, поэтому чип в
+            этот момент включённый (.on). Селектор сбрасывается в пустое
+            значение после каждого выбора (value="" — контролируемое): это
+            кнопка-действие, а не поле настройки. */}
+        <label className={`chip${language?.forced ? ' on' : ''}`}>
+          <span className="chip-text">
+            {retranscribing ? 'Re-transcribing…' : language ? language.name : 'Redo as…'}
+          </span>
+          <span className="car" aria-hidden="true">▾</span>
+          <select
+            ref={langForceRef}
+            className="chip-select"
+            value=""
+            disabled={redoDisabled}
+            aria-label="Re-transcribe this recording in another language"
+            title={language ? `${language.forced ? 'Forced' : 'Detected'}: ${language.name}` : '⌘R opens this list'}
+            onChange={(e) => onForceLanguage(e.target.value as ForcedLanguage)}
+          >
+            <option value="" disabled>
+              {retranscribing ? 'Re-transcribing…' : 'Redo as…'}
+            </option>
+            {FORCED_LANGUAGES.map((l) => (
+              <option key={l.value} value={l.value}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {/* Чип перевода — постоянное предпочтение: выбрал язык, и каждая
+            расшифровка (и уже готовый текст) переводится в него тем же
+            ИИ-проходом (см. onTargetLanguageChange / refine). Перевод молча
+            меняет результат, поэтому состояние видно без открывания списка:
+            включённый чип «→ язык». Список — из translate_languages. Текущее
+            значение, которого нет в списке, добавляем отдельным пунктом. */}
+        {translateLanguages.length > 0 && (
+          <label className={`chip${targetLanguage ? ' on' : ''}`}>
+            <span className="chip-text">{targetLanguage ? `→ ${targetLanguage}` : 'No translation'}</span>
+            <span className="car" aria-hidden="true">▾</span>
+            <select
+              className="chip-select"
+              value={targetLanguage}
+              disabled={refining}
+              aria-label="Target language — the AI translates the transcript into it"
+              onChange={(e) => onTargetLanguageChange(e.target.value)}
+            >
+              <option value="">No translation</option>
+              {targetLanguage && !translateLanguages.includes(targetLanguage) && (
+                <option value={targetLanguage}>{targetLanguage}</option>
+              )}
+              {translateLanguages.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {/* Escape по-прежнему закрывает панель тем же путём (глобальный
+            обработчик клавиш ниже) — эта кнопка лишь кликабельная
+            альтернатива. */}
+        <button
+          type="button"
+          className="overlay-close"
+          onClick={() => hidePanel()}
+          aria-label="Close"
+          title="Close"
+        >
+          ×
+        </button>
+      </div>
+      {/* Строка 2, состояние: микрофон · слово · (пружина) · VIM. Бейджа «в эфире»
+          больше нет: запись говорят красное кольцо микрофона, красные столбики
+          дорожки и слово «Recording…». Атрибут на ряду — двигает окно только
+          пустое место ряда: нажатие в микрофон попадает в его собственный узел. */}
+      <div className="overlay-status" data-tauri-drag-region>
         <div
           className={`mic ${phase === 'recording' ? 'live' : ''} ${phase === 'transcribing' ? 'busy' : ''}`}
           onClick={toggleMic}
@@ -1702,61 +1850,51 @@ export function Overlay() {
             <path d="M12 17.5V21" />
           </svg>
         </div>
-        {/* ON AIR — сплошная --rec всю запись (.rec): человек обязан видеть
-            без чтения, что его пишут, в том числе в паузе между фразами.
-            Вне записи он нейтральный; речь бейдж не различает — её показывают
-            масштаб микрофона и дорожка уровня.
-            Кнопка микрофона красным больше не красится — цвет несёт только
-            этот бейдж. */}
-        <span
-          className={`onair${phase === 'recording' ? ' rec' : ''}`}
+        {/* Строка статуса — тоже мёртвый текст: пусть тянет окно. Длинная
+            ошибка режется многоточием (полный текст — в title), иначе она
+            растила бы строку и окно. */}
+        <div
+          className="status"
           data-tauri-drag-region
+          title={phase === 'error' ? error : undefined}
         >
-          ON AIR
-        </span>
-        {/* Строка статуса — тоже мёртвый текст: пусть тянет окно (см. корень). */}
-        <div className="status" data-tauri-drag-region>{phase === 'error' ? error : LABEL[phase]}</div>
+          {phase === 'error' ? error : LABEL[phase]}
+        </div>
         {/* Индикатор Vim-режима — виден только пока панель реально готова к
             редактированию (ready): в остальных фазах фокуса на редакторе нет
-            и режим не имеет смысла показывать (см. фокус-репорт). Без него
-            режимный Escape/Enter — лотерея: NORMAL закрывает/пастит,
-            INSERT переносит строку/печатает, а на глаз не отличить. */}
+            и режим не имеет смысла показывать. Без него режимный Escape/Enter
+            — лотерея: NORMAL закрывает/пастит, INSERT переносит строку/печатает,
+            а на глаз не отличить. */}
         {phase === 'ready' && (
           <span className={`vim-mode vim-mode-${vimMode}`}>{vimMode.toUpperCase()}</span>
         )}
       </div>
-      {/* Микрофон подменён на умолчание, потому что сохранённого устройства
-          нет (см. rec:device-fallback в commands.rs). Не фаза ошибки —
-          запись идёт; но и не подсказка, которую можно не заметить: без неё
-          человек будет уверен, что диктует в iPhone. */}
-      {deviceNotice && <div className="device-notice">{deviceNotice}</div>}
-      {/* Потолок накопленного звука выбран. Та же поверхность, что у подмены
-          микрофона, и по той же причине: запись и текст в порядке, но
-          происходящее нужно объяснить — молчаливый потолок хуже, чем его
-          отсутствие. */}
-      {limitNotice && <div className="device-notice">{limitNotice}</div>}
-      {/* Часть 1: дорожка теперь и элемент управления плеером — клик или
-          перетаскивание переставляют позицию воспроизведения (см.
-          onLevelsPointerDown/Move/Up и seekToClientX выше). Класс
-          has-recording (курсор pointer) — только подсказка доступности,
-          не декорация сигнала: при пустой дорожке клик и так no-op внутри
-          seekToClientX/ensurePcm. playhead — единственный элемент дорожки,
-          зависящий от данных (позиции воспроизведения), а не от уровня
-          сигнала: появляется только пока playheadPct не null, то есть пока
-          isPlaying (см. ограничение части 3 и эффект requestAnimationFrame
-          выше) — при пустой и при полностью нулевой дорожке playheadPct
-          всегда null (Play недоступен без hasRecording), так что здесь
-          рисовать нечего.
-
-          Часть 1 (регруппировка): Play переехал сюда, вплотную к дорожке —
-          он транспортное управление ЗВУКОМ, а не действие над текстом
-          (Paste/Copy/Follow), и должен стоять рядом с тем, чем управляет, а
-          не в общем ряду с ними (см. отчёт). .levels-row — новый общий
-          флекс-ряд: сама дорожка (flex: 1) остаётся 64px высотой (см.
-          styles.css), компактная кнопка рядом — 32px, не растягивает ряд. */}
+      {/* Строка 3, дорожка уровня: ▶ слева, гистограмма, время справа. Дорожка
+          есть во всех состояниях и той же высоты: в записи живая и красная, в
+          расшифровке замершая и приглушённая (.idle), в воспроизведении по ней
+          едет бегунок, а сыгранное подсвечено (.played). Дорожка — и
+          элемент управления плеером: клик или перетаскивание переставляют
+          позицию (onLevelsPointerDown/Move/Up, seekToClientX). Класс
+          has-recording (курсор pointer) — только подсказка доступности.
+          playhead и played зависят от данных (позиции), а не от уровня
+          сигнала: рисуются, только пока playheadPct не null, то есть пока
+          isPlaying. Play — транспорт звука, а не действие над текстом, и
+          стоит вплотную к дорожке. Во время проигрывания кнопка НЕ
+          блокируется, а превращается в Pause: повторное нажатие останавливает
+          звук (onPlayPause). */}
       <div className="levels-row">
+        <button
+          type="button"
+          className={`play-transport ${isPlaying ? 'playing' : ''}`}
+          disabled={!hasRecording || phase === 'recording'}
+          onClick={onPlayPause}
+          aria-label={isPlaying ? 'Pause' : 'Play'}
+          title={isPlaying ? 'Pause' : 'Play'}
+        >
+          {isPlaying ? '❚❚' : '▶'}
+        </button>
         <div
-          className={`levels${hasRecording ? ' has-recording' : ''}`}
+          className={`levels${hasRecording ? ' has-recording' : ''}${phase === 'recording' ? ' rec' : ''}${phase === 'transcribing' ? ' idle' : ''}`}
           ref={levelsContainerRef}
           onPointerDown={onLevelsPointerDown}
           onPointerMove={onLevelsPointerMove}
@@ -1767,244 +1905,206 @@ export function Overlay() {
             <div key={i} className="level" style={{ height: `${height}%` }} />
           ))}
           {playheadPct !== null && (
-            <div className="playhead" style={{ left: `${playheadPct * 100}%` }} />
+            <>
+              <div className="played" style={{ width: `${playheadPct * 100}%` }} />
+              <div className="playhead" style={{ left: `${playheadPct * 100}%` }} />
+            </>
           )}
         </div>
-        {/* Пульсация во время проигрывания — мягкий индикатор активности
-            (.overlay button.playing / @keyframes play-pulse в styles.css).
-            Во время проигрывания кнопка НЕ блокируется, а превращается в
-            Pause: повторное нажатие останавливает звук (onPlayPause). */}
-        <button
-          type="button"
-          className={`play-transport ${isPlaying ? 'playing' : ''}`}
-          disabled={!hasRecording || phase === 'recording'}
-          onClick={onPlayPause}
-          aria-label={isPlaying ? 'Pause' : 'Play'}
-          title={isPlaying ? 'Pause' : 'Play'}
-        >
-          {isPlaying ? '⏸' : '▶'}
-        </button>
+        <span className="levels-time">{timeLabel}</span>
       </div>
-      {/* Часть 3/Vim: было read-only div, потом textarea, теперь CodeMirror с
+      {/* Строка 4, поле текста: фиксированной высоты, длинное прокручивается
+          внутри. Было read-only div, потом textarea, теперь CodeMirror с
           Vim-биндингами (@replit/codemirror-vim) — пользователь правит
-          распознанный текст перед вставкой командами Vim, а не просто вводом.
-          CodeMirror владеет DOM внутри этого контейнера императивно (см.
-          эффект создания EditorView), поэтому React не рендерит содержимое
-          сам — только сам div-контейнер. Paste/Copy читают doc редактора
-          напрямую (onPaste/onCopy выше), не React state. Enter/Escape в
-          normal режиме обрабатываются через Vim.mapCommand (см. верх файла);
-          хоткей Copy — глобально (см. эффект выше), не здесь. */}
-      <div className="transcript-field" ref={editorContainerRef} />
-      {/* ИИ-правка идёт: индикатор-«челнок» во всю ширину под полем текста
-          — на месте прежнего чипа «Polishing…» в строке роли, который был
-          незаметен. Бегущий сегмент, а не проценты: у запроса к модели нет
-          измеримого прогресса. */}
-      {refining && (
-        <div
-          className="refine-bar"
-          role="progressbar"
-          aria-label="Polishing the transcript with the dictor role"
-        >
-          <div className="refine-bar-thumb" />
-        </div>
-      )}
-      {/* Строка про ЯЗЫК — и ярлык, и селектор принудительного выбора.
-          Стоит между полем и действиями, вплотную под текстом, потому что
-          относится именно к тексту: ярлык отвечает «на каком языке это
-          прочитано», а селектор пересчитывает ЭТОТ ЖЕ текст на другом языке.
-          В строку статуса это не поместить: там уже микрофон, ON AIR, сам
-          статус и бейдж Vim-режима, и пятый элемент (а с селектором —
-          шестой) превратил бы её в свалку. К дорожке уровня — тоже нет: та
-          про звук, а язык про текст, и повторная расшифровка звука не
-          касается вовсе (см. onForceLanguage).
-
-          Ярлык внутри строки
-          — отдельное условие: в авторежиме язык определила модель, и это
-          информация; при языке, приколотом в настройках, whisper его не
-          определял — ему его назвали, и повторять человеку его же настройку
-          значило бы занимать место шумом (решает бэкенд, см.
-          language_report). Селектор остаётся в обоих случаях: приколотая
-          настройка тоже бывает не тем, что нужно этой записи. */}
-      {/* Язык и роль — ОДНА строка из двух плотных пар «ярлык + селектор» с
-          КОНСТАНТНЫМ порядком: «Redo as» всегда первый (просто выключен,
-          пока пересчитывать нечего), роль всегда сразу за ним, чип
-          Detected/Forced — в конце строки у правого края. Прежняя версия
-          показывала языковую пару только в фазе ready и прижимала роль
-          вправо — роль прыгала от левого края к правому на каждой
-          расшифровке. */}
-      {(phase === 'ready' || retranscribing || roles.length > 0 || translateLanguages.length > 0) && (
-        <div className="lang-row">
-          {/* Селектор сбрасывается в пустое значение после каждого выбора
-              (value="" — контролируемое): это кнопка-действие, а не поле
-              настройки, и показывать в нём «текущий язык» было бы обещанием
-              постоянства, которого здесь нет. Постоянное предпочтение живёт
-              в Recognition settings; выбор здесь действует на одну запись и
-              гаснет с началом следующей (см. rec:start). */}
-          {/* Пара «Redo as» обёрнута в .role-group по той же причине, что и
-              две пары ниже: строка теперь переносится (ширина окна
-              фиксирована, см. OVERLAY_WIDTH_PX), и бейдж хоткея не должен
-              уезжать на другую строку без своего селектора. */}
-          <span className="role-group">
-            <select
-              ref={langForceRef}
-              className="lang-force"
-              value=""
-              disabled={phase !== 'ready' || !hasRecording || retranscribing}
-              aria-label="Re-transcribe this recording in another language"
-              title="⌘R opens this list"
-              onChange={(e) => onForceLanguage(e.target.value as ForcedLanguage)}
+          распознанный текст перед вставкой командами Vim. CodeMirror владеет
+          DOM внутри контейнера императивно (см. эффект создания EditorView),
+          поэтому React не рендерит содержимое сам — только div-контейнер.
+          Paste/Copy читают doc редактора напрямую (onPaste/onCopy выше), не
+          React state. Enter/Escape в normal режиме обрабатываются через
+          Vim.mapCommand (см. верх файла); хоткей Copy — глобально.
+          ИИ-правка идёт: полоса-«челнок» прижата к нижнему краю поля и лежит
+          поверх, строки не добавляет. Бегущий сегмент, а не проценты: у
+          запроса к модели нет измеримого прогресса. */}
+      <div className="overlay-field">
+        <div className="field-wrap">
+          <div className="transcript-field" ref={editorContainerRef} />
+          {refining && (
+            <div
+              className="refine-bar"
+              role="progressbar"
+              aria-label="Polishing the transcript with the dictor role"
             >
-              <option value="" disabled>
-                {retranscribing ? 'Re-transcribing…' : 'Redo as…'}
-              </option>
-              {FORCED_LANGUAGES.map((l) => (
-                <option key={l.value} value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-            {/* Подпись хоткея — тот же бейдж, что на кнопках действий:
-                комбинация видна, а не спрятана в title. */}
-            <span className="shortcut-badge">{formatShortcutBadge(REDO_AS_SHORTCUT)}</span>
-          </span>
-          {/* Роль диктора — постоянное предпочтение, в отличие от разового
-              «Redo as» слева, поэтому селектор показывает текущее значение
-              и виден всегда (пока роли вообще заведены в настройках): роль
-              выбирают и ПЕРЕД записью, не только над готовым текстом.
-              Пара обёрнута в .role-group: ярлык, селектор и индикатор
-              держатся вплотную и двигаются по строке как одно целое. */}
-          {roles.length > 0 && (
-            <span className="role-group">
-              <span className="lang-chip">Role</span>
-              <select
-                ref={roleSelectRef}
-                className="lang-force"
-                value={activeRoleId ?? ''}
-                disabled={refining}
-                aria-label="Dictor role that polishes the transcript through the AI provider"
-                title="⌘D opens this list"
-                onChange={(e) => onRoleChange(e.target.value)}
-              >
-                <option value="">No role</option>
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name || '(unnamed)'}
-                  </option>
-                ))}
-              </select>
-              <span className="shortcut-badge">{formatShortcutBadge(ROLE_SHORTCUT)}</span>
-            </span>
-          )}
-          {/* Язык автоперевода — постоянное предпочтение, как роль: выбрал
-              язык, и каждая расшифровка (и уже готовый текст) переводится в
-              него тем же ИИ-проходом (см. onTargetLanguageChange / refine).
-              Список — из translate_languages, что и подменю Translate главного
-              окна. Текущее значение, которого нет в списке (список правили в
-              настройках), добавляем отдельным пунктом, чтобы селектор не
-              показывал пустоту при включённом переводе. */}
-          {translateLanguages.length > 0 && (
-            <span className="role-group">
-              <span className="lang-chip">To</span>
-              <select
-                className="lang-force"
-                value={targetLanguage}
-                disabled={refining}
-                aria-label="Target language — the AI translates the transcript into it"
-                onChange={(e) => onTargetLanguageChange(e.target.value)}
-              >
-                <option value="">No translation</option>
-                {targetLanguage && !translateLanguages.includes(targetLanguage) && (
-                  <option value={targetLanguage}>{targetLanguage}</option>
-                )}
-                {translateLanguages.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </span>
-          )}
-          {/* Факт о языке — в конце строки у правого края: появляясь после
-              расшифровки, он никого не сдвигает, в отличие от прежнего места
-              перед селектором. */}
-          {(phase === 'ready' || retranscribing) && language && (
-            <span className={`lang-chip lang-report${language.forced ? ' forced' : ''}`}>
-              {language.forced ? 'Forced' : 'Detected'}: {language.name}
-            </span>
+              <div className="refine-bar-thumb" />
+            </div>
           )}
         </div>
-      )}
-      {/* Повтор не удался. Та же поверхность, что у подмены микрофона и
-          потолка сессии, и по той же причине: текст на месте и работает,
-          сломалась только попытка его улучшить. Фазой ошибки это быть не
-          может — она увела бы и строку языка, и селектор, и повторить
-          попытку стало бы нечем. */}
-      {retranscribeError && (
-        <div className="device-notice">
-          {retranscribeError} The text is unchanged.
-        </div>
-      )}
-      {/* ИИ-правка не удалась — та же поверхность и тот же довод, что у
-          retranscribeError: сырой текст на месте и работает. */}
-      {refineError && (
-        <div className="device-notice">
-          {refineError} The raw transcript is unchanged.
-        </div>
-      )}
-      {/* Строка возврата заменённого текста — нейтральная плашка, не ошибка:
-          ничего не сломалось, текст заменён ровно так, как и просили. Тот же
-          приём, что .mw-notice в главном окне. */}
-      {replaced !== null && (
-        <div className="overlay-notice">
-          <span>{replacedNotice}</span>
-          <div className="overlay-notice-actions">
-            <button onClick={onUndoReplace}>Undo</button>
-            <button onClick={() => setReplaced(null)}>Dismiss</button>
-          </div>
-        </div>
-      )}
-      {/* Регруппировка (часть 1 брифа): Play переехал к дорожке уровня
-          (.levels-row выше — транспорт для звука, не действие над
-          результатом), Close переехал в верхний угол панели (.overlay-close
-          выше — закрытие окна, не действие над результатом). Здесь остаются
-          ровно три кнопки — действия НАД РАСПОЗНАННЫМ ТЕКСТОМ, и они же
-          были причиной, по которой сетка вообще существует: подпись и
-          бейдж хоткея внутри кнопки не должны переноситься на разные
-          строки ни при какой ширине колонки (см. .action-grid button ниже),
-          поэтому сетка с фиксированным числом колонок, а не флекс-строка.
-          3 кнопки в 3 колонки — один ряд, без переноса. Open Settings
-          (случай permissionPane) здесь больше не появляется: четвёртая
-          кнопка переносилась на второй ряд и ломала разметку — отказ в
-          правах показывается модальным слоем ниже, как и «нет права на
-          вставку». */}
-      <div className="actions action-grid action-grid-3">
-        <button className="primary" disabled={!hasText} onClick={onPaste}>
-          Paste <span className="shortcut-badge">{formatShortcutBadge(pasteShortcut)}</span>
+      </div>
+      {/* Строка 5, кнопки: Paste · Copy · ⋯. Подпись и бейдж хоткея внутри
+          кнопки не переносятся (.btn — nowrap). Open Settings (случай
+          permissionPane) здесь не появляется: отказ в правах показывается
+          модальным слоем ниже, как и «нет права на вставку». */}
+      <div className="overlay-actions">
+        <button className="btn primary grow" disabled={!hasText} onClick={onPaste}>
+          Paste <span className="kbd">{formatShortcutBadge(pasteShortcut)}</span>
         </button>
-        <button disabled={!hasText} onClick={onCopy}>
+        <button className="btn" disabled={!hasText} onClick={onCopy}>
           {copied ? 'Copied' : (
             <>
-              Copy <span className="shortcut-badge">{formatShortcutBadge(copyShortcut)}</span>
+              Copy <span className="kbd">{formatShortcutBadge(copyShortcut)}</span>
             </>
           )}
         </button>
-        {/* Follow: открывает главное окно с текущим текстом, оверлей
-            прячется (см. onFollow / follow_to_main_window в Rust). Тот же
-            guard на пустой текст, что у Paste/Copy. */}
-        <button disabled={!hasText} onClick={onFollow}>
-          Follow <span className="shortcut-badge">{formatShortcutBadge(followShortcut)}</span>
+        <button
+          type="button"
+          className="btn icon"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          aria-label="More"
+          title="More"
+          onClick={() => setMenu(!menuOpen)}
+        >
+          ⋯
         </button>
-        {/* Journal — только при заданном в настройках пути: без него кнопка
+      </div>
+      {/* Всплывающие плашки — стопкой поверх низа поля, над кнопками: окно
+          они не растят и полосу шлифовки не закрывают. Все с Dismiss.
+          Подмена микрофона (rec:device-fallback, см. commands.rs) — не фаза
+          ошибки: запись идёт, но без плашки человек будет уверен, что диктует
+          в iPhone; она приходит в начале КАЖДОЙ записи без сохранённого
+          устройства, поэтому в потоке её держать нельзя. Потолок накопленного
+          звука — та же поверхность: молчаливый потолок хуже его отсутствия.
+          Повтор или ИИ-правка не удались — текст на месте и работает, фазой
+          ошибки это быть не может (она увела бы чип языка). Строка возврата
+          заменённого текста — не ошибка: текст заменён ровно так, как просили;
+          уходит сама (эффект с таймером). */}
+      <div className="overlay-toasts">
+        {deviceNotice && (
+          <div className="toast float overlay-toast">
+            <span>{deviceNotice}</span>
+            <div className="overlay-toast-actions">
+              <button onClick={() => setDeviceNotice('')}>Dismiss</button>
+            </div>
+          </div>
+        )}
+        {limitNotice && (
+          <div className="toast float overlay-toast">
+            <span>{limitNotice}</span>
+            <div className="overlay-toast-actions">
+              <button onClick={() => setLimitNotice('')}>Dismiss</button>
+            </div>
+          </div>
+        )}
+        {retranscribeError && (
+          <div className="toast float overlay-toast">
+            <span>{retranscribeError} The text is unchanged.</span>
+            <div className="overlay-toast-actions">
+              <button onClick={() => setRetranscribeError('')}>Dismiss</button>
+            </div>
+          </div>
+        )}
+        {refineError && (
+          <div className="toast float overlay-toast">
+            <span>{refineError} The raw transcript is unchanged.</span>
+            <div className="overlay-toast-actions">
+              <button onClick={() => setRefineError('')}>Dismiss</button>
+            </div>
+          </div>
+        )}
+        {replaced !== null && (
+          <div className="toast float overlay-toast">
+            <span>{replacedNotice}</span>
+            <div className="overlay-toast-actions">
+              <button onClick={onUndoReplace}>Undo</button>
+              <button onClick={() => setReplaced(null)}>Dismiss</button>
+            </div>
+          </div>
+        )}
+      </div>
+      {/* Меню «⋯»: редкое. Follow, Journal, «переспросить» (тот же селект, что
+          под чипом языка) и роль диктора. Язык и перевод сюда не уходят: они
+          молча меняют результат и остаются чипами на виду. Меню всегда в
+          разметке и скрыто атрибутом hidden: тогда селект роли существует
+          всегда, и Cmd+D (см. обработчик клавиш) видит его так же, как раньше.
+          Строки — div, не button: голая кнопка внутри .chassis несёт свою
+          заливку и пилюлю. Только мышью: клавиатуре отданы Cmd+F, Cmd+J, Cmd+R
+          и Cmd+D, те же, что показаны справа.
+          Подложка ловит клик мимо и закрывает меню. */}
+      {menuOpen && <div className="overlay-menu-scrim" onClick={() => setMenu(false)} />}
+      <div className="pop overlay-menu" role="menu" hidden={!menuOpen}>
+        {/* Follow: открывает главное окно с текущим текстом, оверлей прячется
+            (см. onFollow / follow_to_main_window в Rust). Тот же guard на
+            пустой текст, что у Paste/Copy. */}
+        <div
+          role="menuitem"
+          aria-disabled={!hasText}
+          className={hasText ? undefined : 'off'}
+          onClick={() => {
+            if (!hasText) return
+            setMenu(false)
+            onFollow()
+          }}
+        >
+          Follow <span className="kbd">{formatShortcutBadge(followShortcut)}</span>
+        </div>
+        {/* Journal — только при заданном в настройках пути: без него строка
             вела бы в ошибку, а не в файл. Вспышка «Saved» — как у Copy. */}
         {journalPath && (
-          <button disabled={!hasText} onClick={onJournal}>
+          <div
+            role="menuitem"
+            aria-disabled={!hasText}
+            className={hasText ? undefined : 'off'}
+            onClick={() => {
+              if (!hasText) return
+              onJournal()
+            }}
+          >
             {journaled ? 'Saved' : (
               <>
-                Journal{' '}
-                <span className="shortcut-badge">{formatShortcutBadge(JOURNAL_SHORTCUT)}</span>
+                Journal <span className="kbd">{formatShortcutBadge(JOURNAL_SHORTCUT)}</span>
               </>
             )}
-          </button>
+          </div>
+        )}
+        <div
+          role="menuitem"
+          aria-disabled={redoDisabled}
+          className={redoDisabled ? 'off' : undefined}
+          onClick={() => {
+            if (redoDisabled) return
+            setMenu(false)
+            openPicker(langForceRef.current)
+          }}
+        >
+          Redo as… <span className="kbd">{formatShortcutBadge(REDO_AS_SHORTCUT)}</span>
+        </div>
+        {/* Роль диктора — постоянное предпочтение, в отличие от разового
+            «Redo as»: селектор показывает текущее значение и виден всегда
+            (пока роли вообще заведены в настройках): роль выбирают и ПЕРЕД
+            записью, не только над готовым текстом. */}
+        {roles.length > 0 && (
+          <div role="menuitem" className="no-hover">
+            <span>Role</span>
+            <select
+              ref={roleSelectRef}
+              className="sel"
+              value={activeRoleId ?? ''}
+              disabled={refining}
+              aria-label="Dictor role that polishes the transcript through the AI provider"
+              title="⌘D opens this list"
+              onChange={(e) => {
+                setMenu(false)
+                onRoleChange(e.target.value)
+              }}
+            >
+              <option value="">No role</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name || '(unnamed)'}
+                </option>
+              ))}
+            </select>
+            <span className="kbd">{formatShortcutBadge(ROLE_SHORTCUT)}</span>
+          </div>
         )}
       </div>
       {/* Модальный слой "отказано в праве" (permissionPane) — перекрывает

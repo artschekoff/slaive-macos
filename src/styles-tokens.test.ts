@@ -1,40 +1,173 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { findColorLiterals, findDeclarations } from './css-tokens.ts'
+import {
+  findAllDeclarations,
+  findBlocks,
+  findColorLiterals,
+  findDeclarations,
+  type Block,
+} from './css-tokens.ts'
+import {
+  accent2Strays,
+  aliasesOf,
+  fillDecls,
+  localProps,
+  localPropStrays,
+  paintDecls,
+  primaryColouredFills,
+  primaryGlassProblems,
+  redFills,
+  tokenLayerNames,
+  usesAny,
+  varNames,
+} from './style-guards.ts'
 
 const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
+const mockupHtml = readFileSync(new URL('../docs/design/glass-mockup.html', import.meta.url), 'utf8')
 
+// Имена, которыми пользуются все правила ниже (задачи 5–9 переведут их на
+// эти токены). Список — контракт слоя токенов, а не описание файла: убрать
+// имя отсюда значит сломать роль.
 const TOKENS = [
-  '--bg', '--bg-raised', '--bg-sunken',
-  '--fill', '--fill-hover', '--fill-active', '--fill-selected',
-  '--ink', '--ink-2', '--ink-3',
-  '--solid', '--solid-hover', '--solid-active', '--solid-ink',
-  '--line', '--line-strong', '--shadow-window', '--shadow-card',
-  '--rec', '--danger', '--scrim',
+  '--page', '--surface', '--surface-2', '--rim', '--rim-hot', '--gloss',
+  '--gloss-edge', '--drop', '--ink', '--ink-2', '--ink-3', '--line', '--ctl',
+  '--ctl-line', '--ctl-hover', '--accent', '--accent-2', '--accent-ink',
+  '--accent-soft', '--accent-soft-line', '--accent-text', '--rec', '--rec-soft',
+  '--rec-line', '--rec-text', '--ok-text', '--warn-text', '--pop', '--pop-line',
+  '--pop-drop', '--scrim',
 ]
 
-function block(re: RegExp): string {
-  const m = css.match(re)
-  assert.ok(m, `нет блока ${re}`)
-  return m![0]
+// Токены, которые от темы не зависят и живут в обычном :root: шрифт, радиусы,
+// отступы, кривая и длительности. Их исчезновение тема-тестами не видно, а
+// правила ниже без них молча теряют шрифт или скругление.
+const ROOT_TOKENS = [
+  '--font-ui', '--r-window', '--r-card', '--r-field', '--r-tile', '--r-pill',
+  '--gap-1', '--gap-2', '--gap-3', '--gap-4', '--gap-5', '--gap-6',
+  '--ease', '--fast', '--base',
+]
+
+const LIGHT = ':root[data-theme="light"]'
+const DARK = ':root[data-theme="dark"]'
+const MEDIA = '@media (prefers-color-scheme: dark)'
+const MEDIA_DARK = ':root:not([data-theme="light"])'
+
+// Блок токенов — это ровно эти селекторы целиком. `:root[…] .что-то` — уже
+// правило компонента, и литерал в нём ошибка.
+const TOKEN_BLOCK_SELECTORS = [':root', LIGHT, ':root:not([data-theme])', DARK, MEDIA_DARK]
+
+const BLOCKS = findBlocks(css)
+
+// Блок по точному селектору (один из списка через запятую), а не по подстроке
+// сырого текста: упоминание селектора в комментарии раньше правила уводило
+// старый разбор в чужое место. Дубль блока — тоже ошибка: победил бы последний.
+function pick(sel: string, parent?: string): Block {
+  const hits = BLOCKS.filter(
+    (b) =>
+      b.selector.split(',').map((x) => x.trim()).includes(sel) &&
+      (parent === undefined || b.parents.at(-1) === parent),
+  )
+  assert.equal(hits.length, 1, `блок ${sel}${parent ? ` в ${parent}` : ''} найден ${hits.length} раз`)
+  return hits[0]
+}
+const block = (sel: string, parent?: string) => pick(sel, parent).body
+// Тёмные значения внутри media лежат во вложенном правиле.
+const mediaDark = () => block(MEDIA_DARK, MEDIA)
+
+const tokenNames = (blk: string) =>
+  [...new Set([...blk.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))].sort()
+
+test('все три блока объявляют один и тот же набор имён', () => {
+  const dark = tokenNames(block(DARK))
+  assert.deepEqual(tokenNames(block(LIGHT)), dark)
+  assert.deepEqual(tokenNames(mediaDark()), dark)
+})
+
+test('набор имён покрывает контракт слоя токенов', () => {
+  const dark = tokenNames(block(DARK))
+  assert.deepEqual(TOKENS.filter((t) => !dark.includes(t)), [])
+})
+
+test('независимые от темы токены (шрифт, радиусы, отступы, кривая) на месте в :root', () => {
+  assert.deepEqual(ROOT_TOKENS.filter((t) => !tokenNames(block(':root')).includes(t)), [])
+})
+
+test('движок рисует своё по теме: color-scheme объявлена в каждом из трёх блоков', () => {
+  assert.match(block(LIGHT), /color-scheme:\s*light/)
+  assert.match(block(DARK), /color-scheme:\s*dark/)
+  assert.match(mediaDark(), /color-scheme:\s*dark/)
+})
+
+test('системная тема следует за ОС, когда пользователь не выбрал вручную', () => {
+  assert.equal(pick(MEDIA_DARK, MEDIA).parents.at(-1), MEDIA)
+})
+
+// «Системная» снимает атрибут (theme.ts). Без этого светлая ОС оставалась бы
+// без единого токена: блок [data-theme="light"] к ней не применим.
+// У :root:not([data-theme]) и :root:not([data-theme="light"]) специфичность
+// одинакова, победителя решает порядок в файле: светлый, @media, ручной тёмный.
+// Переставленный светлый блок оставил бы тёмную ОС без атрибута светлой, а
+// набор имён и значения при этом остались бы зелёными. Позиции берутся у
+// разобранных блоков, а не indexOf по тексту: слово из комментария не обманет.
+test('порядок блоков: светлый, затем @media, затем ручной тёмный', () => {
+  const light = pick(':root:not([data-theme])').start
+  const media = pick(MEDIA).start
+  const dark = pick(DARK).start
+  assert.ok(light < media, 'светлый блок обязан стоять до @media')
+  assert.ok(media < dark, '@media обязан стоять до ручного тёмного')
+})
+
+test('без атрибута data-theme светлая ОС получает светлые токены', () => {
+  assert.ok(pick(LIGHT) === pick(':root:not([data-theme])'), 'светлый и «без атрибута» — один блок')
+})
+
+// Градиент в свойстве, принимающем только цвет (color, border-*-color,
+// outline-color, fill, stop-color, accent-color …; сокращённые border/outline
+// тоже, ими градиент не задать), объявление молча отбрасывает: элемент
+// наследует чужое. Список градиентов выводится из блоков токенов, а не пишется
+// руками: токен-градиент, заведённый позже, или его синоним (--x: var(--surface))
+// попадёт под проверку сам. Свойства ищутся по шаблону
+// (-color$ и сокращения), а не по перечню: любая сторона и логические
+// border-block-start-color и т. п. входят без правки теста.
+function gradientTokens(): Set<string> {
+  const layer = [block(':root'), block(LIGHT), block(DARK), mediaDark()].join('\n')
+  const defs = new Map<string, string>()
+  for (const m of layer.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) defs.set(m[1], m[2])
+  const grads = new Set<string>()
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const [name, value] of defs) {
+      if (grads.has(name)) continue
+      const alias = [...value.matchAll(/var\((--[a-z0-9-]+)/g)].some((m) => grads.has(m[1]))
+      if (/gradient\(/i.test(value) || alias) {
+        grads.add(name)
+        grew = true
+      }
+    }
+  }
+  return grads
 }
 
-test('every colour token is defined in the light block', () => {
-  const light = block(/:root\s*\{[^}]*\}/)
-  for (const t of TOKENS) assert.match(light, new RegExp(`${t}\\s*:`), t)
-})
+const COLOUR_ONLY =
+  /^(?:color|-?[a-z-]*-color|fill|stroke|border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?|outline|column-rule|box-shadow|text-shadow)$/
 
-test('every colour token is redefined in both dark blocks', () => {
-  const media = block(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{[\s\S]*?\n\}/)
-  const manual = block(/:root\[data-theme="dark"\]\s*\{[^}]*\}/)
-  for (const t of TOKENS) {
-    assert.match(media, new RegExp(`${t}\\s*:`), `${t} в media`)
-    assert.match(manual, new RegExp(`${t}\\s*:`), `${t} в data-theme`)
+test('токены-градиенты выводятся из блоков токенов, и вывод не слеп', () => {
+  const grads = gradientTokens()
+  for (const t of ['--surface', '--rim', '--rim-hot', '--gloss', '--pop', '--page-wash']) {
+    assert.ok(grads.has(t), `${t} не опознан как градиент`)
   }
+  for (const t of ['--ink', '--accent', '--ctl', '--drop']) assert.ok(!grads.has(t), `${t} принят за градиент`)
 })
 
-// §9 называет этот инвариант дважды, а проверки у него не было: тест выше
+test('в свойства, не принимающие градиент, не попадает токен-градиент', () => {
+  const grads = [...gradientTokens()]
+  const bad = findAllDeclarations(css)
+    .filter((d) => COLOUR_ONLY.test(d.prop) && d.prop !== 'background-image')
+    .filter((d) => grads.some((g) => new RegExp(`var\\(${g}\\b(?![\\w-])`).test(d.value)))
+  assert.deepEqual(bad, [])
+})
+
+// Stylebook §9 называет этот инвариант дважды, а проверки у него не было: тест выше
 // требует, чтобы токен в тёмном блоке ПРИСУТСТВОВАЛ, но не чтобы значения
 // совпадали. Односторонняя правка — самая вероятная ошибка в этом файле, и
 // самая трудная для опознания: «тёмная» руками при светлой системе
@@ -42,191 +175,224 @@ test('every colour token is redefined in both dark blocks', () => {
 // выглядят правильными. Сравниваются и значения, и набор свойств целиком,
 // поэтому color-scheme: dark тоже обязан стоять в обоих.
 // ponytail: порядок объявлений не сравнивается (списки сортируются) —
-// инвариант §9 про значения, а не про строки; усложнять, если блоки начнут
+// инвариант Stylebook §9 про значения, а не про строки; усложнять, если блоки начнут
 // расходиться порядком настолько, что их станет трудно читать рядом.
-function themeDecls(blk: string): string[] {
-  const body = blk.slice(blk.indexOf('{', blk.indexOf(':root')) + 1)
+function themeDecls(body: string): string[] {
   return [...body.matchAll(/([-\w]+)\s*:\s*([^;]+);/g)]
     .map((m) => `${m[1]}: ${m[2].replace(/\s+/g, ' ').trim()}`)
     .sort()
 }
 
 test('both dark blocks declare the same values, not merely the same token names', () => {
-  const media = themeDecls(block(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{[\s\S]*?\n\}/))
-  const manual = themeDecls(block(/:root\[data-theme="dark"\]\s*\{[^}]*\}/))
+  const media = themeDecls(mediaDark())
+  const manual = themeDecls(block(DARK))
   assert.ok(media.length >= TOKENS.length, `разбор тёмного блока сломан: ${media.length}`)
   assert.deepEqual(media, manual)
 })
 
-test('the engine-drawn furniture gets a theme too: color-scheme in every block', () => {
-  assert.match(block(/:root\s*\{[^}]*\}/), /color-scheme:\s*light/)
-  for (const re of [
-    /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{[\s\S]*?\n\}/,
-    /:root\[data-theme="dark"\]\s*\{[^}]*\}/,
-  ]) {
-    assert.match(block(re), /color-scheme:\s*dark/, String(re))
-  }
+// Инвариант «код = макет»: значения обеих тем в styles.css буква в букву те же,
+// что в docs/design/glass-mockup.html (спецификация называет макет источником).
+// Тёмный сверяется дважды — ручной блок и media, — чтобы правка одного из них
+// без макета не прошла. Макет пишут без пробелов после двоеточий и по нескольку
+// токенов в строке, поэтому сравнение идёт по разобранным объявлениям.
+const mockupBlocks = findBlocks(mockupHtml.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '')
+function mockupTheme(sel: string): string[] {
+  const hit = mockupBlocks.filter((b) => b.selector === sel)
+  assert.equal(hit.length, 1, `в макете блок ${sel} найден ${hit.length} раз`)
+  return themeDecls(hit[0].body)
+}
+
+// --scrim — единственный токен сверх макета: подложки модалки в нём нет
+// (Stylebook §5, «Модалка»); значение проверено отдельным тестом ниже.
+const noScrim = (d: string[]) => d.filter((x) => !x.startsWith('--scrim:'))
+
+test('светлая тема в коде совпадает с макетом значение в значение', () => {
+  const mock = mockupTheme(LIGHT)
+  assert.ok(mock.length >= TOKENS.length, `разбор макета сломан: ${mock.length}`)
+  assert.deepEqual(noScrim(themeDecls(block(LIGHT))), mock)
 })
 
-test('the dark media block does not fight a manual light choice', () => {
-  const media = block(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{[\s\S]*?\n\}/)
-  assert.match(media, /:root:not\(\[data-theme="light"\]\)/)
+test('тёмная тема в коде (ручная и под media) совпадает с макетом значение в значение', () => {
+  const mock = mockupTheme(DARK)
+  assert.ok(mock.length >= TOKENS.length, `разбор макета сломан: ${mock.length}`)
+  assert.deepEqual(noScrim(themeDecls(block(DARK))), mock)
+  assert.deepEqual(noScrim(themeDecls(mediaDark())), mock)
 })
 
 // Список исключений здесь пуст и пополняться не должен: единственное, что
 // вызывающий пропускает, — блоки токенов (':root'), где цвета объявляются
 // литералами по замыслу. Литерал в компоненте — не «пока не дошли», а ошибка:
-// тема тихо разъедется. Нужен новый цвет — заводите токен в §2 гайда.
+// тема тихо разъедется. Нужен новый цвет — заводите токен в Stylebook §2.
 test('no literal colours outside the token blocks', () => {
-  assert.deepEqual(findColorLiterals(css, { ignore: [':root'] }), [])
+  assert.deepEqual(findColorLiterals(css, { ignore: TOKEN_BLOCK_SELECTORS }), [])
 })
 
+// Тело закрашено по padding-box слоем --surface, кромка — слоем --rim по
+// border-box: так граница получается градиентной без лишнего элемента.
 test('the chassis paints its own background — the window is transparent', () => {
-  const chassis = css.match(/\.chassis\s*\{[^}]*\}/)![0]
-  assert.match(chassis, /background:\s*var\(--bg\)/)
+  const fills = findDeclarations(css, 'background').filter((d) => d.selector === '.chassis')
+  assert.equal(fills.length, 1, 'нет правила .chassis с background')
+  assert.match(fills[0].value, /^var\(--surface\) padding-box, var\(--rim\) border-box$/)
 })
 
-test('no blur anywhere', () => {
+// Стекло здесь нарисованное (градиент, кромка, блик), а не настоящее: размытие
+// того, что за окном Tauri, дорого и в прозрачном окне не работает как задумано.
+test('backdrop-filter не применяется: стекло нарисованное, не настоящее', () => {
   assert.deepEqual(findDeclarations(css, 'backdrop-filter'), [])
   assert.deepEqual(findDeclarations(css, '-webkit-backdrop-filter'), [])
 })
 
 test('live numbers do not jitter', () => {
   for (const sel of ['.slider-value', '.nav-download-percent']) {
-    const rule = css.match(new RegExp(`\\${sel}\\s*\\{[^}]*\\}`))
-    assert.ok(rule, `нет правила ${sel}`)
-    assert.match(rule![0], /font-variant-numeric:\s*tabular-nums/, sel)
+    const hit = findDeclarations(css, 'font-variant-numeric').filter((d) => d.selector === sel)
+    assert.equal(hit.length, 1, `нет правила ${sel} с font-variant-numeric`)
+    assert.match(hit[0].value, /tabular-nums/, sel)
   }
 })
 
-// Цветным считается токен по значению, а не по имени: будущий --success или
-// --brand с любым названием всё равно попадёт сюда. Серая шкала слегка
-// подкрашена (--ink-2 — холодный серый), поэтому порог не нулевой.
-// Запас измерен: самый «цветной» из серых токенов — 0.083 (--ink и --solid
-// тёмной темы, #f2f2f4), а --rec и --danger сидят на 0.67–1.0. Порог 0.12 —
-// между ними; приглушённый фирменный оттенок (#6b7a99 ≈ 0.18, #5a6f8f ≈ 0.23)
-// уже его пробивает. Поднимать порог выше 0.15 нельзя: такие оттенки пройдут.
-// ponytail: читаются только #rgb и #rrggbb; rgb()/hsl()/#rrggbbaa в блоках
-// токенов не проверяются (сегодня их нет, кроме серых rgba для линий и теней),
-// усложнять, когда в токен попадёт цвет не в hex.
-const MAX_GREY_SATURATION = 0.12
-function saturation(hex: string): number {
-  const full = hex.length === 4 ? '#' + [...hex.slice(1)].map((c) => c + c).join('') : hex
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(full.slice(i, i + 2), 16) / 255)
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  const l = (max + min) / 2
-  return max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1))
-}
-
-test('saturation() expands #rgb: a 3-digit red is coloured, a 3-digit grey is not', () => {
-  assert.ok(saturation('#f44') > MAX_GREY_SATURATION)
-  assert.ok(saturation('#eee') <= MAX_GREY_SATURATION)
-})
-
-test('only two colour tokens exist, by value, in every theme block', () => {
-  const blocks = css.match(/(?::root[^{]*|@media[^{]*\{\s*:root[^{]*)\{[^}]*\}/g)!
-  const coloured = new Set<string>()
-  for (const blk of blocks) {
-    for (const m of blk.matchAll(/(--[a-z0-9-]+)\s*:\s*(#(?:[0-9a-f]{6}|[0-9a-f]{3}))(?![0-9a-f])/gi)) {
-      if (saturation(m[2]) > MAX_GREY_SATURATION) coloured.add(m[1])
-    }
-  }
-  assert.deepEqual([...coloured].sort(), ['--danger', '--rec'])
-})
-
-test('every token the rules use is declared in :root', () => {
-  const light = block(/:root\s*\{[^}]*\}/)
-  const declared = new Set([...light.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
-  const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]))
-  assert.deepEqual([...used].filter((v) => !declared.has(v)), [])
-})
-
-test('no green and no yellow survive in the token blocks', () => {
-  const roots = css.match(/:root[^{]*\{[^}]*\}/g)!.join('\n')
-  assert.doesNotMatch(roots, /#30d158|#ffd60a|#ffb454|#0a84ff/i)
-})
-
-test('colour never fills a surface: --rec and --danger are never a background', () => {
-  const fills = ['background', 'background-color'].flatMap((p) => findDeclarations(css, p))
-  const coloured = fills.filter((d) => /var\(--(rec|danger)\)/.test(d.value))
-  // единственное исключение §8 — бейдж ON AIR
-  assert.deepEqual(coloured.map((d) => d.selector), ['.overlay .onair.rec'])
-})
-
-test('a success or warning is never coloured', () => {
-  for (const sel of ['.ok', '.warn', '.setup-row.ok .setup-mark']) {
-    const rule = css.match(new RegExp(`${sel.replace(/\./g, '\\.')}\\s*\\{[^}]*\\}`))
-    assert.ok(rule, `нет правила ${sel}`)
-    assert.match(rule![0], /color:\s*var\(--ink-2\)/, sel)
-  }
-})
-
-// §8: красным становится подтверждение в модальном окне — текст и подпись
-// кнопки, которую нажимают. Заливка кнопки при этом серая: §10 не красит
-// кнопку. Кнопка «Clear» в самой истории (.mw-history-clear) остаётся
-// нейтральной целиком — там отказаться уже негде, модалка впереди.
-test('the irreversible-action confirmation is red in text only; the fill stays grey', () => {
-  for (const sel of ['.modal-text-danger', '.modal-actions button.modal-confirm-danger']) {
-    const rule = css.match(new RegExp(`${sel.replace(/[.[\]]/g, '\\$&')}\\s*\\{[^}]*\\}`))
-    assert.ok(rule, `нет правила ${sel}`)
-    assert.match(rule![0], /color:\s*var\(--danger\)/, sel)
-    assert.doesNotMatch(rule![0], /background/, sel)
-  }
-  const clear = css.match(/button\.mw-history-clear\s*\{[^}]*\}/)![0]
-  assert.doesNotMatch(clear, /--danger|--rec/)
-})
-
-// §1: полупрозрачных заливок поверх фона нет, кроме подложки модального слоя.
-// opacity на элементе с background делает заливку полупрозрачной — гаснуть надо
-// цветом текста. Подложка исключения не требует: она полупрозрачна цветом
-// токена --scrim (альфа внутри rgba), а не свойством opacity.
+// Правила используют токены, объявленные хоть в одном блоке тем или в обычном
+// :root. Моста синонимов старых имён больше нет: каждое имя в правиле — токен
+// из этого слоя или локальное свойство самого компонента.
 //
-// Состояние объявляют отдельным правилом (.lang-force:disabled, .mic.busy), а
-// заливку — базовым, поэтому сравнивать «в одном ли правиле» нельзя: дефект
-// пролезет именно так. Селектор состояния сводится к базовому — без
-// псевдокласса и без последнего составного класса.
-// ponytail: сведение строковое и снимает только хвост (:псевдо, .класс без
-// пробела перед ним); состояние, записанное иначе ([disabled], :is(…)), не
-// поймается, усложнять, когда такое правило появится.
-// Сведение даёт три кандидата: сам селектор, селектор без псевдокласса и
-// селектор без последнего составного класса (.mic.busy -> .mic). Третий не
-// «лишний»: без него .mic.busy не находит базовое .mic.
-const bgSelectors = new Set(
-  ['background', 'background-color']
-    .flatMap((p) => findDeclarations(css, p))
-    .flatMap((d) => d.selector.split(',').map((s) => s.trim())),
-)
-function reduce(sel: string): string[] {
-  const noPseudo = sel.replace(/(?::{1,2}[\w-]+(?:\([^)]*\))?)+$/, '')
-  return [sel, noPseudo, noPseudo.replace(/(?<=[\w\]])\.[\w-]+$/, '')]
-}
-const hasBackground = (selector: string) =>
-  selector.split(',').some((s) => reduce(s.trim()).some((c) => bgSelectors.has(c)))
-
-test('no element with a background also sets opacity, in the same rule or a state rule', () => {
-  // шаги @keyframes (50%, from, to) — не правила элемента, их проверяет тест ниже
-  const isStep = (s: string) => /^(?:\d+%|from|to)$/.test(s)
-  const both = findDeclarations(css, 'opacity')
-    .filter((d) => !isStep(d.selector))
-    .filter((d) => hasBackground(d.selector))
-    .map((d) => d.selector)
-  assert.deepEqual(both, [])
+// Локальное кастомное свойство (`.chassis { --rimw: 1.5px }`) — не токен темы:
+// его объявляет само правило компонента, и оно законно, пока им пользуется то
+// же правило или его потомки и псевдоэлементы (`.chassis::before`). Отличает
+// локальное от токена место объявления: вне блоков токенов — локальное.
+// Хозяин сравнивается с границей (selectorOwns): `.slider-row` — не потомок
+// `.slider`. Опечатка в имени и свойство, которое ждёт, что его объявят где-то
+// в другом месте, по-прежнему не проходят.
+test('every token the rules use is declared somewhere in the token layer', () => {
+  const declared = tokenLayerNames(css)
+  const local = localProps(css)
+  const used = new Set(findAllDeclarations(css).flatMap((d) => varNames(d.value)))
+  assert.deepEqual([...used].filter((v) => !declared.has(v) && !local.has(v)), [])
 })
 
-// Анимация opacity на элементе с заливкой — та же полупрозрачная заливка, только
-// на часть цикла. Полноэкранные появления/уходы (mw-slide-*, mw-rise-in) ходят
-// по панелям, а не по залитым контролам, и под проверку не попадают: она смотрит,
-// кто именно использует @keyframes с opacity.
-test('no @keyframes that animates opacity is used by an element with a background', () => {
-  const animated = [...css.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)]
-    .filter((m) => /\bopacity\s*:/.test(m[2]))
-    .map((m) => m[1])
-  assert.ok(animated.length > 0, 'ни одной opacity-анимации: тест слеп или разбор сломан')
-  const users = ['animation', 'animation-name']
-    .flatMap((p) => findDeclarations(css, p))
-    .filter((d) => animated.some((n) => new RegExp(`(?<![\\w-])${n}(?![\\w-])`).test(d.value)))
-    .filter((d) => hasBackground(d.selector))
+test('в блоках токенов не осталось синонимов старых имён', () => {
+  const old = /^--(?:bg|bg-raised|bg-sunken|fill|fill-hover|fill-active|fill-selected|solid|solid-hover|solid-active|solid-ink|line-strong|shadow-window|shadow-card|danger)$/
+  assert.deepEqual([...tokenLayerNames(css)].filter((n) => old.test(n)), [])
+  assert.deepEqual([...new Set(findAllDeclarations(css).flatMap((d) => varNames(d.value)))].filter((n) => old.test(n)), [])
+})
+
+test('a local custom property is used only where it is declared, and the detector is not blind', () => {
+  const local = localProps(css)
+  assert.ok(local.has('--rimw'), 'локальное --rimw пластины не опознано: тест слеп')
+  assert.ok(!tokenLayerNames(css).has('--rimw'), '--rimw объявлено и как токен темы')
+  assert.deepEqual(localPropStrays(css), [])
+})
+
+// Красный не заливает поверхность ни напрямую, ни через алиас. Единственная
+// законная красная «заливка» — столбик дорожки записи: он красится currentColor,
+// а красным делает его color у .levels.rec. Чтобы это не стало лазейкой, оба
+// конца закрыты именованным списком: заливка currentColor/color-mix допустима
+// только у селектора из CURRENT_COLOUR_FILL, а красный в color — только у
+// RED_TEXT_COLOUR. Оба селектора обязаны существовать, иначе список протух.
+// Цвет не разворачивается статически: это считало бы каскад и сломалось бы на
+// первом наследовании.
+const CURRENT_COLOUR_FILL = ['.overlay .level']
+const RED_TEXT_COLOUR = ['.overlay .levels.rec']
+
+test('colour never fills a surface: --rec and --rec-text are never a background, aliases included', () => {
+  assert.deepEqual(redFills(css), [])
+})
+
+test('заливка currentColor или color-mix — только у закрытого списка, красный color — только у дорожки', () => {
+  const dynamic = fillDecls(css).filter((d) => /currentColor|color-mix\(/i.test(d.value)).map((d) => d.selector)
+  assert.deepEqual(dynamic.filter((sel) => !CURRENT_COLOUR_FILL.includes(sel)), [])
+  for (const sel of CURRENT_COLOUR_FILL) {
+    assert.ok(dynamic.includes(sel), `в списке ${sel}, но заливки currentColor у него нет`)
+  }
+  const redColour = findDeclarations(css, 'color')
+    .filter((d) => usesAny(d.value, aliasesOf(css, '--rec')))
     .map((d) => d.selector)
-  assert.deepEqual(users, [])
+  for (const sel of RED_TEXT_COLOUR) {
+    assert.ok(redColour.includes(sel), `в списке ${sel}, но красного color у него нет`)
+  }
+  assert.deepEqual(redColour.filter((sel) => !RED_TEXT_COLOUR.includes(sel)), [])
+})
+
+// Сплошная заливка акцентом ровно одна: --accent-2 красит только переключатель
+// во включённом состоянии (.sw.on; в настройках — :checked). Главная кнопка
+// стеклянная. Тонкий --accent (дорожки, шкалы, бегунок) остаётся законным, а
+// сплошным только --accent-2. Сторож смотрит и на фон, и на рамку и контур, и
+// на inset-тень (тот же сплошной фон другим свойством).
+test('алиасы --accent-2 выводятся, и вывод не слеп', () => {
+  const a = aliasesOf(css, '--accent-2')
+  assert.deepEqual(a, ['--accent-2'], 'в файле нет алиасов --accent-2, а вывод нашёл')
+  const fixture = '.x { --Tint: var(--accent-2) } .y { --t2: var(--TINT) }'
+  assert.ok(aliasesOf(fixture, '--accent-2').includes('--tint'), 'алиас с заглавной буквой не опознан')
+  assert.ok(aliasesOf(fixture, '--accent-2').includes('--t2'), 'алиас алиаса не опознан')
+  assert.ok(!aliasesOf(fixture, '--accent-2').includes('--accent'))
+})
+
+test('сплошная заливка акцентом ровно одна: --accent-2 заливает только переключатель «включено»', () => {
+  assert.deepEqual(accent2Strays(css), [])
+  const onSwitch = paintDecls(css).filter((d) => /\.sw\.on\b/.test(d.selector) && usesAny(d.value, ['--accent-2']))
+  assert.ok(onSwitch.length > 0, 'у .sw.on нет заливки --accent-2: тест слеп')
+})
+
+// Главная кнопка: отрицательная проверка (нет цветной заливки, и по алиасам) и
+// положительная (она стеклянная: фон --ctl-hover, рамка --ctl-line, подсветка
+// --gloss-edge, линия --rim-hot; светлая — --pop). Одной отрицательной мало:
+// фон --accent-soft или --surface-2 в её список цветных не входит.
+test('у главной кнопки нет цветной заливки: она стеклянная, а не акцентная', () => {
+  assert.ok(fillDecls(css).some((d) => /\.primary\b/.test(d.selector)), 'ни одного фона у .primary: тест слеп')
+  assert.deepEqual(primaryColouredFills(css), [])
+})
+
+test('главная кнопка стеклянная: --ctl-hover в тёмной, --pop в светлой (оба исполнения светлой)', () => {
+  assert.deepEqual(primaryGlassProblems(css), [])
+})
+
+// Stylebook §8: красным становится подтверждение в модальном окне — текст и
+// подпись кнопки, которую нажимают. Заливка кнопки при этом нейтральная:
+// Stylebook §10 не красит кнопку. Кнопка «Clear all» в самой истории
+// (.mw-history-clear) остаётся нейтральной целиком — там отказаться уже негде,
+// модалка впереди. Роль «опасное» — --rec-text.
+const DANGER_COLOUR = /^var\(--rec-text\)$/
+
+test('опасное действие красит подпись, а не заливку', () => {
+  for (const sel of ['.modal-text-danger', '.modal-actions button.modal-confirm-danger']) {
+    const colour = findDeclarations(css, 'color').filter((d) => d.selector === sel)
+    assert.equal(colour.length, 1, `нет правила ${sel} с color`)
+    assert.match(colour[0].value, DANGER_COLOUR, sel)
+  }
+  // и всё, что называется опасным, — любым именем с danger, а не списком
+  const dangerous = [...new Set(findAllDeclarations(css).map((d) => d.selector))]
+    .filter((s) => /danger/.test(s) && !/^:root/.test(s))
+  assert.ok(dangerous.length > 0, 'ни одного danger-селектора: тест слеп')
+  const fills = fillDecls(css).filter((d) => dangerous.includes(d.selector))
+  assert.deepEqual(fills, [])
+  const clear = findAllDeclarations(css).filter((d) => /mw-history-clear$/.test(d.selector))
+  assert.ok(clear.length > 0, 'нет правила *mw-history-clear')
+  assert.deepEqual(clear.filter((d) => /--rec/.test(d.value)), [])
+})
+
+test('модалка — всплывающее: --pop, --pop-line, --pop-drop, радиус из набора, без красной заливки', () => {
+  const get = (prop: string) => findDeclarations(css, prop).filter((d) => d.selector === '.modal').map((d) => d.value)
+  assert.deepEqual(get('background'), ['var(--pop)'])
+  assert.deepEqual(get('border'), ['1px solid var(--pop-line)'])
+  assert.deepEqual(get('box-shadow'), ['var(--pop-drop)'])
+  assert.deepEqual(get('border-radius'), ['var(--r-card)'])
+  assert.deepEqual(get('width'), ['290px'])
+})
+
+// Подложка модалки: затемнение, а не подсвет. До этого теста её молча перевели
+// на --surface-2 (4% голубого), и карточка --pop в тёмной теме слилась с панелью.
+test('подложка модалки залита --scrim, а --scrim объявлен в каждом из трёх блоков тем', () => {
+  const bg = findDeclarations(css, 'background').filter((d) => d.selector === '.modal-backdrop').map((d) => d.value)
+  assert.deepEqual(bg, ['var(--scrim)'])
+  for (const [name, body] of [['светлый', block(LIGHT)], ['тёмный', block(DARK)], ['media', mediaDark()]] as const) {
+    assert.match(body, /--scrim:\s*rgba\(0,\s*0,\s*0,\s*\.\d+\)/, `--scrim не объявлен в блоке «${name}»`)
+  }
+})
+
+// Чип рисуется поверх прозрачного select (opacity:0): нативное кольцо фокуса не
+// видно, поэтому кольцо обязано быть у самого чипа.
+test('у чипа есть видимый фокус с клавиатуры: кольцо на .chip через :has(.chip-select:focus-visible)', () => {
+  const ring = findAllDeclarations(css).filter(
+    (d) => /\.chip:has\(\.chip-select:focus-visible\)/.test(d.selector) && d.prop === 'outline',
+  )
+  assert.equal(ring.length, 1)
+  assert.match(ring[0].value, /^2px solid var\(--accent-soft-line\)$/)
 })
