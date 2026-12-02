@@ -142,7 +142,8 @@ const mainSrc = read('MainWindow.tsx')
 const ROW = ".main-window .action-grid[role='listbox'] button[role='option']"
 
 test('главное окно не меняет высоту при смене внутренней панели', () => {
-  assert.match(rule(css, '.mw-panel-stack'), /height:|min-height:/)
+  assert.match(rule(css, '.mw-panel-stack'), /min-height:\s*min\(296px,\s*calc\(100vh - 242px\)\)/)
+  assert.match(rule(css, ".main-window .action-grid[role='listbox']"), /max-height:\s*min\(296px,\s*calc\(100vh - 242px\)\)/)
 })
 
 test('формат вставки — чип в шапке рядом с языком, а не три кнопки в ряд', () => {
@@ -168,6 +169,9 @@ test('наведение на строку стоит в файле ДО выб�
 test('строка списка — с разделителем --line, последняя без него', () => {
   assert.match(rule(css, ROW), /border-bottom:\s*1px solid var\(--line\)/)
   assert.match(rule(css, ROW), /font-size:\s*12\.5px/)
+  const L = ".main-window .action-grid[role='listbox']"
+  assert.match(rule(css, `${L} > button[role='option']:last-child`), /border-bottom-color:\s*transparent/)
+  assert.match(rule(css, `${L} > .mw-recent:last-child > button[role='option']`), /border-bottom-color:\s*transparent/)
 })
 
 test('значок отключённой строки не красится второй раз: гаснет только opacity кнопки', () => {
