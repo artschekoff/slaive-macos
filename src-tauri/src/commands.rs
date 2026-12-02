@@ -975,11 +975,19 @@ pub fn save_settings(
     Ok(())
 }
 
+/// Событие «панель показана»: панель по нему сбрасывает меню «⋯», чтобы
+/// показ не начинался с раскрытого меню. Имя зашито и во фронтенде
+/// (`Overlay.tsx`, `listen('overlay:shown')`) — менять только вместе.
+const EVENT_OVERLAY_SHOWN: &str = "overlay:shown";
+
 pub fn show_overlay(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("overlay") {
         // Не вызываем set_focus: фокус должен остаться у исходного приложения.
         let _ = w.set_visible_on_all_workspaces(true);
         let _ = w.show();
+        // Сброс меню — по событию от Rust, а не по visibilitychange в скрытом
+        // окне: WKWebView не обещает, что оно там стрельнёт.
+        let _ = app.emit_to("overlay", EVENT_OVERLAY_SHOWN, ());
     }
 }
 

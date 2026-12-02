@@ -2,6 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { findBlocks, findDeclarations } from './css-tokens.ts'
+import { overlayHeight, overlayRowHeights, trackWidth, CH_PX } from './panel-metrics.ts'
+import { escapeAction, vimCloseAction } from './overlay-escape.ts'
+import { formatTrackTime } from './format.ts'
+import { redFills } from './style-guards.ts'
 
 // Node не грузит .tsx, поэтому панель разбирается по исходнику: без
 // комментариев, чтобы слово из прозы не засчиталось за слово в разметке.
@@ -59,11 +63,7 @@ test('столбики в коде и в стилях одной ширины и
 test('красное — кольцо микрофона и столбики записи, и ни одной красной заливки', () => {
   assert.match(rule(css, '.overlay .mic.live'), /--rec-soft/)
   assert.match(rule(css, '.overlay .levels.rec'), /color:\s*var\(--rec\)/)
-  const fills = ['background', 'background-color'].flatMap((p) => findDeclarations(css, p))
-  assert.deepEqual(
-    fills.filter((d) => /var\(--(rec|danger)\)/.test(d.value)).map((d) => d.selector),
-    [],
-  )
+  assert.deepEqual(redFills(css), [])
 })
 
 test('язык и перевод — чипы в шапке, а не строка селектов под полем', () => {
@@ -98,9 +98,27 @@ test('шапка двигает окно, и у окна есть на это п
   assert.ok(caps.windows.includes('overlay'))
 })
 
+// Порядок веток Escape проверяется вызовом, а не поиском текста: перенос ветки
+// меню ниже «редактор в фокусе» ломает поведение, и регулярка по исходнику этого
+// не видела. Сама функция — overlay-escape.ts; что Overlay.tsx ею пользуется на
+// обоих путях (всплытие и vim-экшен), проверяют последние два утверждения.
 test('первый Escape закрывает меню, а не панель: и на всплытии, и в vim-экшене', () => {
-  assert.match(overlay, /if \(menuOpenRef\.current\) \{\s*setMenu\(false\)\s*return\s*\}/)
-  assert.match(overlay, /vimActionTargets\.onClose = \(\) => \(menuOpenRef\.current \? setMenu\(false\) : hidePanel\(\)\)/)
+  const base = { accessModal: false, permissionPane: false, menuOpen: false, editorFocused: false }
+  // меню открыто, фокус в редакторе — всё равно закрывается меню
+  assert.equal(escapeAction({ ...base, menuOpen: true, editorFocused: true }), 'close-menu')
+  assert.equal(escapeAction({ ...base, menuOpen: true }), 'close-menu')
+  // меню закрыто: фокус в редакторе — решает vim, иначе закрывается панель
+  assert.equal(escapeAction({ ...base, editorFocused: true }), 'leave-to-editor')
+  assert.equal(escapeAction(base), 'hide-panel')
+  // модальные слои закрываются раньше меню
+  assert.equal(escapeAction({ ...base, accessModal: true, menuOpen: true, editorFocused: true }), 'close-access-modal')
+  assert.equal(escapeAction({ ...base, permissionPane: true, menuOpen: true }), 'close-permission-pane')
+  // vim-экшен slaiveClose: то же правило без модальных слоёв
+  assert.equal(vimCloseAction(true), 'close-menu')
+  assert.equal(vimCloseAction(false), 'hide-panel')
+  // Overlay.tsx зовёт именно эти функции, а не держит свою копию порядка
+  assert.match(overlay, /escapeAction\(\{[^}]*menuOpen: menuOpenRef\.current[^}]*\}\)/)
+  assert.match(overlay, /vimActionTargets\.onClose = \(\) =>\s*vimCloseAction\(menuOpenRef\.current\)/)
 })
 
 test('плашки уведомлений не добавляют строк: ни одной в потоке, все в стопке поверх', () => {
@@ -112,26 +130,64 @@ test('плашки уведомлений не добавляют строк: н
   }
 })
 
+const conf = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
+const overlayWindow = conf.app.windows.find((w: { label: string }) => w.label === 'overlay')
+
+// Слагаемые читаются из styles.css (panel-metrics.ts): кромка 2 × --rimw, шапка
+// (padding + чип), состояние (padding + микрофон), дорожка (padding + 44px),
+// поле (padding + рамки + 74px), кнопки (padding + .btn). Правка любого padding
+// или высоты в CSS меняет сумму и роняет этот тест, пока не поправлен конфиг.
 test('высота окна в конфиге совпадает с расчётом по стилям (line-height 1.45 у body)', () => {
-  const conf = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
-  const win = conf.app.windows.find((w: { label: string }) => w.label === 'overlay')
-  // 3 кромка + 39.95 шапка + 41 состояние + 53 дорожка + 90 поле + 48.4 кнопки
-  assert.equal(win.height, Math.ceil(3 + 39.95 + 41 + 53 + 90 + 48.4))
+  const { rim, rows } = overlayRowHeights(css)
+  assert.equal(rim, 3)
+  assert.deepEqual(Object.keys(rows), ['chrome', 'status', 'levels', 'field', 'actions'])
+  assert.equal(overlayWindow.height, Math.ceil(overlayHeight(css)))
 })
 
 test('живая дорожка держит около шести секунд, а не столько, сколько влезло при толстых столбиках', () => {
   const src = read('Overlay.tsx')
   const w = Number(src.match(/const BAR_WIDTH_PX = ([\d.]+)/)?.[1])
   const g = Number(src.match(/const BAR_GAP_PX = ([\d.]+)/)?.[1])
-  // дорожка ~313px: 440 - кромка 3 - поля 22 - Play 22 - зазоры 18 - время 9ch (~63)
-  const seconds = (313 / (w + g)) * 0.05
+  // ширина дорожки считается из styles.css: окно − кромка − поля − Play − зазоры − время
+  const seconds = (trackWidth(css, overlayWindow.width) / (w + g)) * 0.05
   assert.ok(seconds >= 5.5 && seconds <= 7, `охват ${seconds.toFixed(1)} с`)
+})
+
+// Потолок накопленного звука — 600 с (audio.rs), и до него дорожка живёт:
+// запись «10:00» и воспроизведение «10:00 / 10:00». Худшая подпись обязана
+// влезть в ширину времени, иначе она выезжает на гистограмму.
+test('время дорожки влезает в свою ширину при потолке записи в десять минут', () => {
+  const rust = readFileSync(new URL('../src-tauri/src/audio.rs', import.meta.url), 'utf8')
+  const ceilingSecs = Number(rust.match(/MAX_SESSION_SAMPLES: usize = (\d+) \* WHISPER_SAMPLE_RATE/)?.[1])
+  assert.ok(ceilingSecs >= 600, `потолок в audio.rs не найден или меньше десяти минут: ${ceilingSecs}`)
+  const worst = formatTrackTime(ceilingSecs, ceilingSecs)
+  assert.equal(worst, '10:00 / 10:00')
+  // Ширины знаков Inter 11px, в единицах ch (ширина «0»; цифры у tabular-nums
+  // одинаковы): двоеточие .44, пробел .45, косая .6 — с запасом вверх.
+  const ch = [...worst].reduce((w, c) => w + (/\d/.test(c) ? 1 : c === ':' ? 0.44 : c === ' ' ? 0.45 : 0.6), 0)
+  const set = Number(findDeclarations(css, 'width').find((d) => d.selector === '.overlay .levels-time')?.value.match(/^([\d.]+)ch$/)?.[1])
+  assert.ok(Number.isFinite(set), 'у .levels-time нет ширины в ch')
+  assert.ok(set >= ch, `ширина ${set}ch меньше подписи «${worst}» (~${ch.toFixed(1)}ch, ${(ch * CH_PX).toFixed(0)}px)`)
+  // и дорожка при этом остаётся в границах охвата ~6 с: время шире — гистограмма уже
+  assert.ok(trackWidth(css, overlayWindow.width) > 250)
 })
 
 test('панель скрывается через hidePanel, и он сбрасывает меню', () => {
   assert.match(overlay, /const hidePanel = \(\) => \{\s*setMenu\(false\)\s*hideOverlay\(\)/)
   assert.equal((overlay.match(/hideOverlay\(\)/g) ?? []).length, 1)
   assert.match(overlay, /visibilitychange/)
+})
+
+// Скрытие со стороны Rust (после Paste, хоткей) hidePanel не проходит, а стреляет
+// ли visibilitychange в скрытом окне WKWebView, неизвестно. Надёжный путь —
+// событие от Rust при ПОКАЗЕ; имя события обязано совпасть на обеих сторонах.
+test('меню сбрасывается при показе панели: событие от Rust слушает панель', () => {
+  const rust = readFileSync(new URL('../src-tauri/src/commands.rs', import.meta.url), 'utf8')
+  const name = rust.match(/const EVENT_OVERLAY_SHOWN: &str = "([^"]+)"/)?.[1]
+  assert.ok(name, 'в commands.rs нет EVENT_OVERLAY_SHOWN')
+  const show = rust.slice(rust.indexOf('pub fn show_overlay'), rust.indexOf('fn focus_overlay'))
+  assert.match(show, /w\.show\(\);[\s\S]*emit_to\("overlay", EVENT_OVERLAY_SHOWN/, 'show_overlay не шлёт событие после show()')
+  assert.match(overlay, new RegExp(`listen\\('${name}', \\(\\) => setMenu\\(false\\)\\)`))
 })
 
 // ---- Главное окно (зад. 7) ----

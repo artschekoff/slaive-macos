@@ -56,6 +56,8 @@ import {
 import { parseLanguageList } from './action-tree'
 import { applySmartReplaces, type SmartReplace } from './smart-replace'
 import { formatJournalEntry } from './journal'
+import { escapeAction, vimCloseAction } from './overlay-escape'
+import { formatTrackTime } from './format'
 
 type Phase = 'idle' | 'recording' | 'transcribing' | 'ready' | 'error'
 
@@ -99,7 +101,7 @@ Vim.mapCommand('<Esc>', 'action', 'slaiveClose', {}, { context: 'normal' })
 // от реальной ширины контейнера, поэтому оба симптома пропадают вместе.
 //
 // Охват живой дорожки — около 6 секунд (замер раз в 50 мс): столбик 1.5px и шаг
-// 1px, 2.5px на замер, ~125 замеров в ~313px дорожки. Это свойство продукта, а
+// 1px, 2.5px на замер, ~119 замеров в ~298px дорожки. Это свойство продукта, а
 // не оформления: толще и реже (3px + 3px) давали бы ~2.5 с, вдвое короче память.
 const BAR_WIDTH_PX = 1.5
 const BAR_GAP_PX = 1
@@ -165,12 +167,6 @@ const OVERLAY_TOAST_MS = 10_000
 // Один замер громкости приходит раз в 50 мс (см. displayLevels) — по этому
 // шагу считается время на дорожке, пока PCM записи ещё не загружен.
 const LEVEL_FRAME_S = 0.05
-
-// m:ss — длительность на дорожке.
-const formatClock = (seconds: number) => {
-  const s = Math.max(0, Math.floor(seconds))
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
 
 // Раскрыть нативный список селекта: сфокусировать и показать. Именно
 // РАСКРЫТЬ, а не только сфокусировать: в открытом списке стрелки ходят по
@@ -696,9 +692,12 @@ export function Overlay() {
   }
   // Скрытие панели сбрасывает меню: следующий показ не должен начинаться с
   // открытого «⋯». Свои пути скрытия (Escape, ✕, vim) идут через hidePanel;
-  // скрытие со стороны Rust (после Paste, Follow, хоткей) ловит
-  // visibilitychange — в отличие от blur он не срабатывает, когда раскрывается
-  // нативный список роли: окно остаётся видимым.
+  // скрытие со стороны Rust (после Paste, Follow, хоткей) сбрасывает меню
+  // уже при ПОКАЗЕ — по событию `overlay:shown` от Rust (show_overlay), потому
+  // что стреляет ли visibilitychange в скрытом окне WKWebView, неизвестно.
+  // visibilitychange оставлен вторым рубежом: он не мешает, а в окне, которое
+  // успело увидеть скрытие, сработает раньше. В отличие от blur он не
+  // срабатывает, когда раскрывается нативный список роли: окно остаётся видимым.
   const hidePanel = () => {
     setMenu(false)
     hideOverlay()
@@ -1023,6 +1022,8 @@ export function Overlay() {
         activeRoleIdRef.current = effectiveId
         refine(autoRole ?? undefined)
       }),
+      // Панель показана (show_overlay в Rust): меню «⋯» не переживает скрытие.
+      listen('overlay:shown', () => setMenu(false)),
       listen<string>('rec:device-fallback', (e) => {
         setDeviceNotice(e.payload)
       }),
@@ -1299,7 +1300,8 @@ export function Overlay() {
   useEffect(() => {
     vimActionTargets.onPaste = onPaste
     // Первый Escape в normal-режиме закрывает открытое меню, а не панель.
-    vimActionTargets.onClose = () => (menuOpenRef.current ? setMenu(false) : hidePanel())
+    vimActionTargets.onClose = () =>
+      vimCloseAction(menuOpenRef.current) === 'close-menu' ? setMenu(false) : hidePanel()
   })
 
   // Единый глобальный обработчик клавиш — не на редакторе, а на window, но
@@ -1340,21 +1342,30 @@ export function Overlay() {
         // его в первую очередь, независимо от фокуса редактора — иначе если
         // фокус случайно остался на редакторе, Escape ушёл бы в Vim вместо
         // закрытия слоя.
-        if (showAccessModalRef.current) {
-          setShowAccessModal(false)
-          return
+        // Порядок веток — в escapeAction (overlay-escape.ts): его проверяет тест.
+        switch (
+          escapeAction({
+            accessModal: showAccessModalRef.current,
+            permissionPane: Boolean(permissionPaneRef.current),
+            menuOpen: menuOpenRef.current,
+            editorFocused,
+          })
+        ) {
+          case 'close-access-modal':
+            setShowAccessModal(false)
+            break
+          case 'close-permission-pane':
+            setPermissionPane(null)
+            break
+          case 'close-menu':
+            setMenu(false)
+            break
+          case 'hide-panel':
+            hidePanel()
+            break
+          case 'leave-to-editor':
+            break
         }
-        if (permissionPaneRef.current) {
-          setPermissionPane(null)
-          return
-        }
-        // Открытое меню «⋯» закрывается первым Escape, а не панель целиком.
-        if (menuOpenRef.current) {
-          setMenu(false)
-          return
-        }
-        if (editorFocused) return // редактор/vim разберётся сам
-        hidePanel()
         return
       }
       // Раскрытие селекторов с клавиатуры — Cmd+R для «Redo as», Cmd+D для
@@ -1678,10 +1689,10 @@ export function Overlay() {
   // ponytail: оценка по числу замеров до первой загрузки PCM, усложнять до
   // точной длины записи от бэкенда, если расхождение с проигрыванием заметят.
   const totalSeconds = duration > 0 ? duration : levels.length * LEVEL_FRAME_S
-  const timeLabel =
-    playheadPct !== null && duration > 0
-      ? `${formatClock(playheadPct * duration)} / ${formatClock(duration)}`
-      : formatClock(totalSeconds)
+  const timeLabel = formatTrackTime(
+    playheadPct !== null && duration > 0 ? playheadPct * duration : null,
+    playheadPct !== null && duration > 0 ? duration : totalSeconds,
+  )
 
   return (
     // data-tauri-drag-region на корне: Tauri стартует перетаскивание только
